@@ -8,41 +8,51 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Install Liberica Full JDK 17
-        uses: bell-sw/liberica-action@v1.6.1
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
           java-version: '17'
-          bundle: 'full' # Это дает нам JavaFX "из коробки"
+          distribution: 'temurin'
+
+      - name: Download JavaFX Modules via Maven
+        run: |
+          mkdir javafx-sdk
+          $modules = "controls", "fxml", "graphics", "media", "base"
+          foreach ($mod in $modules) {
+            $url = "https://repo1.maven.org/maven2/org/openjfx/javafx-$mod/17.0.10/javafx-$mod-17.0.10-win.jar"
+            echo "Downloading $mod..."
+            Invoke-WebRequest -Uri $url -OutFile "javafx-sdk/javafx-$mod.jar"
+          }
 
       - name: Build JAR and EXE
         run: |
-          # 1. Создаем папку для компиляции
-          mkdir out_build
-          
-          # 2. Находим все файлы и компилируем их с библиотекой GSON
+          if (!(Test-Path out_build)) { mkdir out_build }
           $sources = Get-ChildItem -Path src/main/java -Filter *.java -Recurse | Resolve-Path -Relative
-          javac -cp "libs/*" -d out_build $sources
           
-          # 3. Копируем ресурсы (иконки и т.д.)
+          # 1. Компиляция
+          javac -encoding utf8 `
+                -cp "javafx-sdk/*;libs/*" `
+                -d out_build $sources
+          
+          # 2. Ресурсы
           if (Test-Path src/main/resources) {
             Copy-Item -Path src/main/resources/* -Destination out_build -Recurse -Force
           }
           
-          # 4. Собираем основной JAR
+          # 3. JAR
           jar --create --file DanKertCraft.jar --main-class md.dankert.dankertcraft.Main -C out_build .
           
-          # 5. Создаем EXE установщик (один файл со встроенной Java)
+          # 4. Собираем EXE (ДОБАВЛЕНЫ СЕТЕВЫЕ МОДУЛИ)
           jpackage --type exe `
             --name DanKertLauncher `
             --input . `
             --main-jar DanKertCraft.jar `
             --main-class md.dankert.dankertcraft.Main `
-            --module-path $env:JAVA_HOME/jmods `
-            --add-modules javafx.controls,javafx.fxml,javafx.graphics,javafx.media `
+            --module-path "${env:JAVA_HOME}\jmods;javafx-sdk" `
+            --add-modules javafx.controls,javafx.fxml,javafx.graphics,javafx.media,jdk.crypto.ec,java.net.http `
             --win-shortcut `
             --win-menu `
-            --vendor "DanKertCraft" `
-            --description "Minecraft Launcher by DanKert"
+            --vendor "DanKertCraft"
 
       - name: Upload EXE Artifact
         uses: actions/upload-artifact@v4
