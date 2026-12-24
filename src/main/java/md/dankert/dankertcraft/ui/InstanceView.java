@@ -355,7 +355,13 @@ public class InstanceView extends VBox {
         Label label = new Label(IconProvider.extractText(t("label.nick.new")));
         label.setStyle("-fx-font-size: 14px; -fx-text-fill: " + Themes.Colors.TEXT_PRIMARY + ";");
 
-        TextField nicknameField = new TextField(ConfigManager.getInstance().getUsername());
+        String instanceUsername = config.has("username") && !config.get("username").isJsonNull()
+                ? config.get("username").getAsString()
+                : ConfigManager.getInstance().getUsername();
+        if (instanceUsername == null || instanceUsername.trim().isEmpty()) {
+            instanceUsername = ConfigManager.getInstance().getUsername();
+        }
+        TextField nicknameField = new TextField(instanceUsername);
         nicknameField.setPrefHeight(40);
         nicknameField.setStyle("-fx-font-size: 13px; -fx-padding: 10px; -fx-background-color: " + Themes.Colors.BG_SECONDARY + "; -fx-text-fill: white; -fx-border-color: " + Themes.Colors.SUCCESS_COLOR + "; -fx-border-radius: 5;");
 
@@ -372,6 +378,7 @@ public class InstanceView extends VBox {
             String newNickname = nicknameField.getText().trim();
             if (!newNickname.isEmpty()) {
                 ConfigManager.getInstance().setUsername(newNickname);
+                updateConfigField("username", newNickname);
                 stage.close();
             }
         });

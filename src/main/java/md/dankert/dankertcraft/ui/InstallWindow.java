@@ -17,6 +17,8 @@ import md.dankert.dankertcraft.core.VersionData;
 import md.dankert.dankertcraft.utils.LogService;
 import md.dankert.dankertcraft.utils.SystemContext;
 import md.dankert.dankertcraft.utils.LanguageStrings;
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -289,17 +291,28 @@ public class InstallWindow {
 
                     // Установка версии и Java выполняется внутри installer.install()
                     String selectedJava = java == null || java.isEmpty() ? "Auto" : java;
-                    VersionData data = installer.install(ver, type, selectedJava, this);
+                    try {
+                        VersionData data = installer.install(ver, type, selectedJava, this);
 
-                    // сохраняем ту же самую версию Java, что был выбран пользователем;
-                    String finalJavaValue = java == null || java.isEmpty() ? "Auto" : java;
+                        // Сохраняем настройки сборки после успешной установки
+                        String finalJavaValue = java == null || java.isEmpty() ? "Auto" : java;
+                        JsonObject finalJson = new JsonObject();
+                        finalJson.addProperty("version", ver);
+                        finalJson.addProperty("type", currentCategory);
+                        finalJson.addProperty("javaPath", finalJavaValue);
+                        if (ram != null && !ram.trim().isEmpty()) finalJson.addProperty("ram", ram);
+                        if (nick != null && !nick.trim().isEmpty()) finalJson.addProperty("username", nick.trim());
+                        if (selectedIconFile != null && !selectedIconFile.isEmpty()) finalJson.addProperty("icon", selectedIconFile);
+                        finalJson.addProperty("downloaded", true);
+                        Files.writeString(new File(instanceDir, "instance.json").toPath(), new Gson().toJson(finalJson));
 
-                    String finalJson = String.format("{\"version\":\"%s\",\"type\":\"%s\",\"javaPath\":\"%s\",\"ram\":\"%s\",\"icon\":\"%s\",\"downloaded\":true}",
-                            ver, currentCategory, finalJavaValue, ram, selectedIconFile);
-                    Files.writeString(new File(instanceDir, "instance.json").toPath(), finalJson);
-
-                    // После успешного завершения установки — обновим грид чтобы иконка появилась
-                    Platform.runLater(() -> launcherUI.refreshGamesGrid());
+                        // После успешного завершения установки — обновим грид чтобы иконка появилась
+                        Platform.runLater(() -> launcherUI.refreshGamesGrid());
+                    } catch (java.util.concurrent.CancellationException canceled) {
+                        LogService.info("[InstallWindow] Установка отменена: " + ver);
+                        cancel(false);
+                        return null;
+                    }
                     return null;
                 }
             };
@@ -309,23 +322,12 @@ public class InstallWindow {
             task.setOnCancelled(ev -> {
                 new Thread(() -> {
                     try {
-                        // Удаляем instanceDir
                         if (instanceDir.exists()) {
                             md.dankert.dankertcraft.utils.SystemContext.deleteDirectory(instanceDir);
                         }
-                        // Удаляем скачанные версии/ассеты
-                        File versionsDir = new File(workDir, "versions" + File.separator + ver);
-                        if (versionsDir.exists()) md.dankert.dankertcraft.utils.SystemContext.deleteDirectory(versionsDir);
-                        // Удаляем runtime/java
-                        File runtimeDir = new File(workDir, "runtime");
-                        if (runtimeDir.exists()) {
-                            for (File f : runtimeDir.listFiles((dir, fname) -> fname.startsWith("java"))) {
-                                md.dankert.dankertcraft.utils.SystemContext.deleteDirectory(f);
-                            }
-                        }
-                        LogService.info("[InstallWindow] Удалены частично скачанные файлы после отмены");
+                        LogService.info("[InstallWindow] Удалена отменённая сборка: " + folderName);
                     } catch (Exception ex) {
-                        LogService.error("[InstallWindow] Ошибка при очистке после отмены: " + ex.getMessage());
+                        LogService.error("[InstallWindow] Ошибка при очистке отменённой сборки: " + ex.getMessage());
                     }
                 }).start();
             });

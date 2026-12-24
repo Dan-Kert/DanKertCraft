@@ -201,13 +201,34 @@ public class LauncherUI extends Application {
                 try {
                     updateMessage("Подготовка к запуску...| | ");
                     
-                    // ВАЖНО: Обновляем username перед запуском (может быть изменен в InstanceView)
+                    String launchRam = "4";
                     currentUsername = ConfigManager.getInstance().getUsername();
-                    
+
+                    try {
+                        JsonObject instanceJson = md.dankert.dankertcraft.utils.InstanceConfigHelper
+                                .loadInstanceConfig(workDir, instanceName);
+                        String configuredRam = md.dankert.dankertcraft.utils.InstanceConfigHelper.getRamGB(instanceJson);
+                        try {
+                            int ramGb = Integer.parseInt(configuredRam.trim());
+                            if (ramGb > 0) launchRam = String.valueOf(ramGb);
+                        } catch (Exception ignored) {}
+
+                        if (instanceJson.has("username") && !instanceJson.get("username").isJsonNull()) {
+                            String configuredUsername = instanceJson.get("username").getAsString();
+                            if (configuredUsername != null && !configuredUsername.trim().isEmpty()) {
+                                currentUsername = configuredUsername.trim();
+                            }
+                        }
+                    } catch (Exception configError) {
+                        LogService.warn("[LauncherUI] Не удалось прочитать настройки сборки: " + configError.getMessage());
+                    }
+
+                    LogService.info("[LauncherUI] Запуск сборки " + instanceName + " — RAM: " + launchRam + " GB, ник: " + currentUsername);
+
                     GameLauncher launcher = new GameLauncher(workDir);
 
                     // ИСПРАВЛЕНИЕ: Передаем 'this' как ProgressListener
-                    Process gameProcess = launcher.launch(instanceName, "4", currentUsername, this);
+                    Process gameProcess = launcher.launch(instanceName, launchRam, currentUsername, this);
 
                     // Регистрируем процесс и отмечаем состояние "запущено" для UI
                     runningProcesses.put(instanceName, gameProcess);
@@ -330,6 +351,7 @@ public class LauncherUI extends Application {
                 for (File f : folders) allGamesGrid.getChildren().add(createGameCard(f.getName()));
             }
             // updateRecentList(); // Удалено: показываем только все сборки
+            if (sidebar != null) sidebar.refresh();
         });
     }
 

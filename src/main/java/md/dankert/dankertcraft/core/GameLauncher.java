@@ -27,6 +27,7 @@ public class GameLauncher {
         boolean is32bit = osArch.contains("x86") && !osArch.contains("x86_64");
         
         LogService.info("[GameLauncher] 🖥️ Платформа: " + (isWindows ? "Windows" : "Unix-подобная") + " (" + osArch + ")");
+        LogService.info("[GameLauncher] Параметры запуска — RAM: " + ram + " GB, ник: " + username);
         
         if (is32bit) {
             LogService.warn("[GameLauncher] ⚠️ 32-bit система обнаружена! Рекомендуется 64-bit Java для лучшей производительности");
@@ -117,6 +118,13 @@ public class GameLauncher {
             if (listener != null) listener.onProgress("Загрузка Fabric", 50, 100, 0);
             launchData = fabric.prepare(mcVersion); // Если FabricManager обновите, добавьте listener и сюда
             fullClasspath.addAll(installer.getLibrariesPaths(launchData));
+        }
+
+        if (fullClasspath.size() < 2) {
+            String classpathError = "Нельзя запустить Minecraft: неполный classpath (найдено элементов: " + fullClasspath.size() + "). Проверьте скачивание библиотек.";
+            LogService.error("[GameLauncher] " + classpathError);
+            if (listener != null) listener.onProgress("Ошибка запуска: " + classpathError, 0, 100, 0);
+            throw new Exception(classpathError);
         }
 
         // 3. НАТИВЫ И ИСПРАВЛЕНИЕ ПРАВ

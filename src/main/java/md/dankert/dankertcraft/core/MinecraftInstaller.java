@@ -17,6 +17,7 @@ import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -151,19 +152,24 @@ public class MinecraftInstaller {
     }
 
     public VersionData install(String version, InstallType type, String javaVersion, ProgressListener listener) throws IOException {
+        this.shouldStop = false;
+        this.isPaused = false;
         this.listener = listener;
         LogService.info("[MinecraftInstaller] 📥 Начало установки " + type + " Minecraft " + version);
 
         VersionData data = downloadGameFiles(version);
+        if (shouldStop) throw new java.util.concurrent.CancellationException("Установка отменена");
 
         if (type == InstallType.FABRIC) {
             LogService.info("[MinecraftInstaller] 🧵 Установка Fabric профиля для версии " + version);
             FabricManager fm = new FabricManager(workDir);
             fm.prepare(version);
+            if (shouldStop) throw new java.util.concurrent.CancellationException("Установка отменена");
         }
 
         // Установка Java с учётом выбора пользователя, после загрузки JSON версии
         setupJavaRuntime(version, javaVersion, listener);
+        if (shouldStop) throw new java.util.concurrent.CancellationException("Установка отменена");
 
         return data;
     }
@@ -247,9 +253,10 @@ public class MinecraftInstaller {
 
     // --- LIBRARY & ASSET MANAGEMENT ---
 
-    public void downloadLibraries(VersionData data) {
+    public void downloadLibraries(VersionData data) throws IOException {
         if (data.libraries == null) return;
 
+        AtomicInteger failedDownloads = new AtomicInteger(0);
         ExecutorService executor = Executors.newFixedThreadPool(10);
         LogService.info("[MinecraftInstaller] Проверка библиотек в 10 потоков...");
 
@@ -278,12 +285,16 @@ public class MinecraftInstaller {
                         reportProgress(LanguageStrings.get("progress.downloading.libs"), currentFile[0], totalFilesCopy);
                     }
                 } catch (IOException e) {
+                    failedDownloads.incrementAndGet();
                     LogService.error("[MinecraftInstaller] Ошибка при загрузке библиотеки " + lib.name + ": " + e.getMessage());
                 }
             });
         }
 
         waitForFinish(executor, LanguageStrings.get("progress.waiting.libs"));
+        if (!shouldStop && failedDownloads.get() > 0) {
+            throw new IOException("Не скачано библиотек: " + failedDownloads.get());
+        }
     }
 
     private void downloadLibrary(VersionData.Library lib) throws IOException {
@@ -566,11 +577,16 @@ public class MinecraftInstaller {
         List<String> paths = new ArrayList<>();
         if (data == null || data.libraries == null) return paths;
         for (VersionData.Library lib : data.libraries) {
+            if (!isLibraryAllowed(lib)) continue;
             if (lib.downloads != null && lib.downloads.classifiers != null) continue;
             String relativePath = (lib.downloads != null && lib.downloads.artifact != null)
                     ? lib.downloads.artifact.path : convertMavenToPath(lib.name);
             File libFile = new File(workDir, "libraries/" + relativePath);
-            if (libFile.exists()) paths.add(libFile.getAbsolutePath());
+            if (libFile.exists()) {
+                paths.add(libFile.getAbsolutePath());
+            } else {
+                LogService.warn("[MinecraftInstaller] Библиотека отсутствует на диске: " + libFile.getAbsolutePath());
+            }
         }
         return paths;
     }
@@ -608,7 +624,7 @@ public class MinecraftInstaller {
         }
     }
 
-    private boolean isLibraryAllowed(VersionData.Library lib) {
+    public boolean isLibraryAllowed(VersionData.Library lib) {
         if (lib.rules == null) return true;
         boolean allowed = false;
         for (VersionData.Rule r : lib.rules) {

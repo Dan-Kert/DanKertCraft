@@ -178,8 +178,9 @@ logArea.setStyle("-fx-control-inner-background: " + Themes.Colors.BG_SECONDARY +
 
         cancelBtn.setOnAction(e -> {
             if (task instanceof DownloadTask) {
-                ((DownloadTask)task).cancelDownload();
-                // Удаляем скачанные файлы при отмене
+                DownloadTask downloadTask = (DownloadTask) task;
+                downloadTask.cancelDownload();
+                downloadTask.cancel(true);
                 deletePartialDownloads();
             } else {
                 task.cancel();
@@ -256,38 +257,19 @@ logArea.setStyle("-fx-control-inner-background: " + Themes.Colors.BG_SECONDARY +
     }
 
     private void deletePartialDownloads() {
-        // Удаляем временные файлы Java Runtime если они есть
         String workDir = SystemContext.getWorkingDirectory();
         new Thread(() -> {
             try {
-                File runtimeDir = new File(workDir, "runtime");
-                if (runtimeDir.exists()) {
-                    for (File f : runtimeDir.listFiles((dir, fname) -> fname.startsWith("java"))) {
-                        deleteDirectory(f);
-                    }
-                }
-                // Удаляем временные tar.gz файлы
                 File tempDir = new File(workDir);
-                for (File f : tempDir.listFiles((dir, fname) -> fname.startsWith("java_temp") && fname.endsWith(".tar.gz"))) {
-                    f.delete();
+                File[] tempFiles = tempDir.listFiles((dir, name) -> name.startsWith("java_temp") && name.endsWith(".tar.gz"));
+                if (tempFiles != null) {
+                    for (File f : tempFiles) f.delete();
                 }
-                LogService.info("[StatusBar] Временные файлы удалены");
+                LogService.info("[StatusBar] Временные файлы Java удалены");
             } catch (Exception e) {
                 LogService.error("[StatusBar] Ошибка при удалении временных файлов: " + e.getMessage());
             }
         }).start();
-    }
-
-    private void deleteDirectory(File dir) {
-        if (dir.isDirectory()) {
-            File[] files = dir.listFiles();
-            if (files != null) {
-                for (File f : files) {
-                    deleteDirectory(f);
-                }
-            }
-        }
-        dir.delete();
     }
 
     // Форматируем метку файлов/байт и ETA, если возможно
