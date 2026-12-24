@@ -17,6 +17,34 @@ public class InstanceConfigHelper {
     private static final Gson gson = new GsonBuilder().setPrettyPrinting().create();
 
     /**
+     * Проверяет, что сборка завершена. Старые сборки без downloaded считаются
+     * установленными только при наличии jar-файла указанной версии.
+     */
+    public static boolean isInstalled(String workDir, String instanceName) {
+        File configFile = new File(workDir, "instances" + File.separator + instanceName + File.separator + "instance.json");
+        if (!configFile.isFile()) return false;
+
+        try {
+            JsonObject config = JsonParser.parseString(Files.readString(configFile.toPath())).getAsJsonObject();
+            if (config.has("downloaded")) {
+                return config.get("downloaded").isJsonPrimitive()
+                        && config.get("downloaded").getAsJsonPrimitive().isBoolean()
+                        && config.get("downloaded").getAsBoolean();
+            }
+
+            // Совместимость со старыми рабочими сборками, созданными до downloaded.
+            if (!config.has("version") || !config.get("version").isJsonPrimitive()) return false;
+            String version = config.get("version").getAsString();
+            if (version.trim().isEmpty()) return false;
+            File versionJar = new File(workDir, "versions" + File.separator + version
+                    + File.separator + version + ".jar");
+            return versionJar.isFile();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
      * Читает конфиг инстанса
      */
     public static JsonObject loadInstanceConfig(String workDir, String instanceName) {

@@ -20,6 +20,7 @@ import javax.imageio.ImageIO;
 import md.dankert.dankertcraft.utils.SingleInstanceManager;
 import md.dankert.dankertcraft.utils.SystemContext;
 import md.dankert.dankertcraft.utils.LanguageStrings;
+import md.dankert.dankertcraft.utils.InstanceConfigHelper;
 import md.dankert.dankertcraft.config.ConfigManager;
 import md.dankert.dankertcraft.cache.CacheManager;
 
@@ -65,6 +66,8 @@ public class LauncherUI extends Application {
                 LogService.error("Failed to apply autorun setting on startup", e);
             }
         }
+
+        cleanupIncompleteInstances();
 
         // 2. Инициализация UI компонентов
         sidebar = new Sidebar(
@@ -194,6 +197,12 @@ public class LauncherUI extends Application {
     }
 
     private void startLaunchThread(String instanceName) {
+        if (!InstanceConfigHelper.isInstalled(workDir, instanceName)) {
+            Platform.runLater(() -> new Alert(Alert.AlertType.WARNING,
+                    "Сборка не установлена до конца, установите её заново").show());
+            return;
+        }
+
         // Создаем таск для запуска, чтобы StatusBar его видел
         DownloadTask launchTask = new DownloadTask("dummy_url", new File(workDir, "temp")) {
             @Override
@@ -348,11 +357,29 @@ public class LauncherUI extends Application {
             File[] folders = instancesDir.listFiles(File::isDirectory);
             if (folders != null) {
                 Arrays.sort(folders, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
-                for (File f : folders) allGamesGrid.getChildren().add(createGameCard(f.getName()));
+                for (File f : folders) {
+                    if (InstanceConfigHelper.isInstalled(workDir, f.getName())) {
+                        allGamesGrid.getChildren().add(createGameCard(f.getName()));
+                    }
+                }
             }
             // updateRecentList(); // Удалено: показываем только все сборки
             if (sidebar != null) sidebar.refresh();
         });
+    }
+
+    private void cleanupIncompleteInstances() {
+        File instancesDir = new File(workDir, "instances");
+        if (!instancesDir.exists()) instancesDir.mkdirs();
+        File[] folders = instancesDir.listFiles(File::isDirectory);
+        if (folders == null) return;
+
+        for (File folder : folders) {
+            if (!InstanceConfigHelper.isInstalled(workDir, folder.getName())) {
+                md.dankert.dankertcraft.utils.SystemContext.deleteDirectory(folder);
+                LogService.info("[LauncherUI] Удалена недоустановленная сборка " + folder.getName());
+            }
+        }
     }
 
     private void updateRecentList() {

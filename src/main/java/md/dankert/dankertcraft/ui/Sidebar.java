@@ -17,6 +17,7 @@ import javafx.scene.layout.VBox;
 import javafx.scene.shape.Circle;
 import md.dankert.dankertcraft.utils.SystemContext;
 import md.dankert.dankertcraft.utils.LanguageStrings;
+import md.dankert.dankertcraft.utils.InstanceConfigHelper;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -96,6 +97,7 @@ public class Sidebar extends VBox {
                 Arrays.sort(folders, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
                 for (File folder : folders) {
                     String name = folder.getName();
+                    if (!InstanceConfigHelper.isInstalled(workDir, name)) continue;
                     String iconName = getIconName(folder);
                     Button btn = createSidebarButton(iconName, name, 45);
                     btn.setOnAction(e -> onInstanceClick.accept(name));
