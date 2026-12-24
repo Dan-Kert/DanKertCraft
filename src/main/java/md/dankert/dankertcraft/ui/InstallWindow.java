@@ -270,14 +270,19 @@ public class InstallWindow {
     }
 
     private void startInstallation(String ver, String name, String nick, String ram, String java) {
+        startInstallation(ver, name, nick, ram, java, currentCategory, selectedIconFile);
+    }
+
+    private void startInstallation(String ver, String name, String nick, String ram, String java,
+                                   String installCategory, String installIcon) {
         try {
-            String folderName = currentCategory.equals("Fabric") ? name + "-fabric" : name;
+            String folderName = installCategory.equals("Fabric") ? name + "-fabric" : name;
             File instanceDir = new File(workDir, "instances/" + folderName);
             instanceDir.mkdirs();
 
             // сохраняем выбранную версию Java (или "Auto").
             String initialJson = String.format("{\"version\":\"%s\",\"type\":\"%s\",\"javaPath\":\"%s\",\"ram\":\"%s\",\"username\":\"%s\",\"downloaded\":false}",
-                    ver, currentCategory, java == null || java.isEmpty() ? "Auto" : java, ram, nick);
+                    ver, installCategory, java == null || java.isEmpty() ? "Auto" : java, ram, nick);
             Files.writeString(new File(instanceDir, "instance.json").toPath(), initialJson);
 
             md.dankert.dankertcraft.config.ConfigManager.getInstance().setUsername(nick);
@@ -287,7 +292,7 @@ public class InstallWindow {
 
             DownloadTask task = new DownloadTask("dummy", new File(workDir, "temp")) {
                 @Override protected Void call() throws Exception {
-                    md.dankert.dankertcraft.core.MinecraftInstaller.InstallType type = currentCategory.equals("Fabric") ? md.dankert.dankertcraft.core.MinecraftInstaller.InstallType.FABRIC : md.dankert.dankertcraft.core.MinecraftInstaller.InstallType.VANILLA;
+                    md.dankert.dankertcraft.core.MinecraftInstaller.InstallType type = installCategory.equals("Fabric") ? md.dankert.dankertcraft.core.MinecraftInstaller.InstallType.FABRIC : md.dankert.dankertcraft.core.MinecraftInstaller.InstallType.VANILLA;
 
                     // Установка версии и Java выполняется внутри installer.install()
                     String selectedJava = java == null || java.isEmpty() ? "Auto" : java;
@@ -298,11 +303,11 @@ public class InstallWindow {
                         String finalJavaValue = java == null || java.isEmpty() ? "Auto" : java;
                         JsonObject finalJson = new JsonObject();
                         finalJson.addProperty("version", ver);
-                        finalJson.addProperty("type", currentCategory);
+                        finalJson.addProperty("type", installCategory);
                         finalJson.addProperty("javaPath", finalJavaValue);
                         if (ram != null && !ram.trim().isEmpty()) finalJson.addProperty("ram", ram);
                         if (nick != null && !nick.trim().isEmpty()) finalJson.addProperty("username", nick.trim());
-                        if (selectedIconFile != null && !selectedIconFile.isEmpty()) finalJson.addProperty("icon", selectedIconFile);
+                        if (installIcon != null && !installIcon.isEmpty()) finalJson.addProperty("icon", installIcon);
                         finalJson.addProperty("downloaded", true);
                         Files.writeString(new File(instanceDir, "instance.json").toPath(), new Gson().toJson(finalJson));
 
@@ -331,7 +336,22 @@ public class InstallWindow {
                     }
                 }).start();
             });
-            launcherUI.getDownloadStatusBar().start(LanguageStrings.get("install") + ": " + name, task);
+            Runnable retryInstallation = () -> {
+                installer.resetForRetry();
+                startInstallation(ver, name, nick, ram, java, installCategory, installIcon);
+            };
+            Runnable closeFailedInstallation = () -> {
+                new Thread(() -> {
+                    try {
+                        if (instanceDir.exists()) md.dankert.dankertcraft.utils.SystemContext.deleteDirectory(instanceDir);
+                    } catch (Exception ex) {
+                        LogService.error("[InstallWindow] Ошибка при удалении незавершённой сборки: " + ex.getMessage());
+                    }
+                    launcherUI.getDownloadStatusBar().hideBar();
+                }).start();
+            };
+            launcherUI.getDownloadStatusBar().start(LanguageStrings.get("install") + ": " + name,
+                    task, retryInstallation, closeFailedInstallation);
             
             Thread downloadThread = new Thread(task, "InstallThread-" + name);
             downloadThread.setUncaughtExceptionHandler((t, e) -> {

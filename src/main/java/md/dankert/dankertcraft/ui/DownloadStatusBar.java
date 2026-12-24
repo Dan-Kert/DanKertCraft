@@ -30,6 +30,10 @@ public class DownloadStatusBar extends HBox {
 
     private final Button cancelBtn = new Button("✕ Отмена");
     private final Button logBtn = new Button("📋 Лог");
+    private final Button retryBtn = new Button();
+    private final Button closeErrorBtn = new Button();
+    private Runnable retryAction;
+    private Runnable closeErrorAction;
 
     private final TextArea logArea = new TextArea(); // Для терминала
     private Stage logStage;
@@ -60,6 +64,16 @@ public class DownloadStatusBar extends HBox {
         String btnStyle = "-fx-background-color: #2a5f8d; -fx-text-fill: white; -fx-cursor: hand; -fx-background-radius: 4; -fx-padding: 5 10 5 10; -fx-font-size: 11px;";
         logBtn.setStyle(btnStyle);
         cancelBtn.setStyle("-fx-background-color: #8e1a1a; -fx-text-fill: white; -fx-cursor: hand; -fx-background-radius: 4; -fx-padding: 5 10 5 10; -fx-font-size: 11px;");
+        retryBtn.setText("Повторить");
+        closeErrorBtn.setText(t("close"));
+        retryBtn.setStyle("-fx-background-color: #2a5f8d; -fx-text-fill: white; -fx-cursor: hand; -fx-background-radius: 4; -fx-padding: 5 10 5 10; -fx-font-size: 11px;");
+        closeErrorBtn.setStyle("-fx-background-color: #8e1a1a; -fx-text-fill: white; -fx-cursor: hand; -fx-background-radius: 4; -fx-padding: 5 10 5 10; -fx-font-size: 11px;");
+        retryBtn.setVisible(false);
+        retryBtn.setManaged(false);
+        closeErrorBtn.setVisible(false);
+        closeErrorBtn.setManaged(false);
+        retryBtn.setOnAction(e -> { if (retryAction != null) retryAction.run(); });
+        closeErrorBtn.setOnAction(e -> { if (closeErrorAction != null) closeErrorAction.run(); });
 
         // Группировка текстовой информации
         VBox mainInfo = new VBox(2, titleLabel, stageLabel);
@@ -69,7 +83,8 @@ public class DownloadStatusBar extends HBox {
         sideInfo.setAlignment(Pos.CENTER_RIGHT);
         HBox.setHgrow(mainInfo, Priority.ALWAYS);
 
-        this.getChildren().addAll(logBtn, mainInfo, sideInfo, progressBar, percentLabel, cancelBtn);
+        this.getChildren().addAll(logBtn, mainInfo, sideInfo, progressBar, percentLabel, cancelBtn,
+            retryBtn, closeErrorBtn);
 
         setupLogWindow();
     }
@@ -131,6 +146,12 @@ logArea.setStyle("-fx-control-inner-background: " + Themes.Colors.BG_SECONDARY +
     }
 
     public void start(String title, DownloadTask task) {
+        start(title, task, null, null);
+    }
+
+    public void start(String title, DownloadTask task, Runnable onRetry, Runnable onErrorClose) {
+        retryAction = onRetry;
+        closeErrorAction = onErrorClose;
         logArea.clear();
         progressBar.progressProperty().unbind();
         
@@ -205,10 +226,22 @@ logArea.setStyle("-fx-control-inner-background: " + Themes.Colors.BG_SECONDARY +
         });
 
         task.setOnFailed(e -> {
+            progressBar.progressProperty().unbind();
+            double progress = task.getProgress();
+            progressBar.setProgress(progress >= 0 && progress <= 1 ? progress : 0);
             stageLabel.setText(t("label.stage.error"));
             stageLabel.setStyle("-fx-text-fill: #e74c3c;");
-            cancelBtn.setDisable(true);
-            logArea.appendText(t("label.critical.error") + " " + task.getException().getMessage() + "\n");
+            String error = task.getException() == null ? t("label.stage.error") : task.getException().getMessage();
+            if (error == null || error.trim().isEmpty()) error = t("label.stage.error");
+            titleLabel.setText(error);
+            cancelBtn.setVisible(false);
+            cancelBtn.setManaged(false);
+            retryBtn.setVisible(retryAction != null);
+            retryBtn.setManaged(retryAction != null);
+            closeErrorBtn.setVisible(true);
+            closeErrorBtn.setManaged(true);
+            this.setStyle("-fx-background-color: #250d0d; -fx-border-color: #8e1a1a; -fx-border-width: 1 0 0 0;");
+            logArea.appendText(t("label.critical.error") + " " + error + "\n");
         });
     }
 
@@ -253,6 +286,13 @@ logArea.setStyle("-fx-control-inner-background: " + Themes.Colors.BG_SECONDARY +
         progressBar.setProgress(0);
         cancelBtn.setDisable(false);
         logBtn.setDisable(false);
+        cancelBtn.setVisible(true);
+        cancelBtn.setManaged(true);
+        retryBtn.setVisible(false);
+        retryBtn.setManaged(false);
+        closeErrorBtn.setVisible(false);
+        closeErrorBtn.setManaged(false);
+        this.setStyle("-fx-background-color: #0d1117; -fx-border-color: #333; -fx-border-width: 1 0 0 0;");
         this.setOpacity(1.0);
     }
 
