@@ -57,7 +57,7 @@ public class GameLauncher {
         if (listener != null) listener.onProgress("Проверка файлов игры", 0, 100, 0);
         VersionData vanillaData = null;
         try {
-            vanillaData = installer.prepare(mcVersion, listener);
+            vanillaData = installer.prepare(mcVersion, javaVersion, listener);
         } catch (Exception e) {
             LogService.error("[GameLauncher] Не удалось загрузить файлы: " + e.getMessage());
             // Пытаемся использовать локальные файлы если они есть
@@ -73,24 +73,21 @@ public class GameLauncher {
             }
         }
 
-        String javaExec = null;
-        try {
-            // Если явно указана версия Java в конфиге, используем её
-            if (javaVersion != null && !javaVersion.equals("Auto")) {
-                javaExec = installer.setupJavaRuntime(mcVersion, javaVersion, listener);
-            } else {
-                javaExec = installer.setupJavaRuntime(mcVersion, listener);
-            }
-            
-            // ВАЛИДАЦИЯ Java
-            javaExec = validateAndNormalizeJavaPath(javaExec, isWindows);
-            LogService.info("[GameLauncher] ✅ Java валидирована: " + javaExec);
-            
-        } catch (Exception e) {
-            LogService.error("[GameLauncher] ❌ Не удалось настроить Java: " + e.getMessage(), e);
-            LogService.info("[GameLauncher] Попытаемся использовать системную Java...");
-            javaExec = isWindows ? "java.exe" : "java";
+        int selectedJavaVersion;
+        if (javaVersion != null && !javaVersion.isEmpty() && !javaVersion.equalsIgnoreCase("Auto")) {
+            String digits = javaVersion.replaceAll("[^0-9]", "");
+            selectedJavaVersion = digits.isEmpty() ? installer.getRequiredJavaVersion(mcVersion) : Integer.parseInt(digits);
+        } else {
+            selectedJavaVersion = installer.getRequiredJavaVersion(mcVersion);
         }
+
+        String executableName = isWindows ? "java.exe" : "java";
+        File javaBin = new File(workDir, "runtime/java" + selectedJavaVersion + "/bin/" + executableName);
+        String javaExec = javaBin.exists() && javaBin.canExecute()
+                ? javaBin.getAbsolutePath()
+                : (isWindows ? "java.exe" : "java");
+        javaExec = validateAndNormalizeJavaPath(javaExec, isWindows);
+        LogService.info("[GameLauncher] ✅ Java валидирована: " + javaExec);
         
         // ПРИНУДИТЕЛЬНОЕ ИСПОЛЬЗОВАНИЕ Java 8 ДЛЯ СТАРЫХ ВЕРСИЙ
         // Для Minecraft 1.0 и других старых версий принудительно используем Java 8
@@ -146,7 +143,8 @@ public class GameLauncher {
         cmd.add("-Dcom.mojang.authlib.local.user=" + username);
         cmd.add("-Dauth.session.has_profile=true");
         cmd.add("-Dauth.session.profile=1");
-        // Не указываем custom yggdrasil environment по умолчанию — это заставляет authlib искать несуществующие сервера
+        // Не указываем custom yggdrasil environment по умолчанию — это заставляет authlib искать
+        // несуществующие сервера
         cmd.add("-Dauth.session.authenticate=false");
 
         // Не принудительно задаём имена системных библиотек LWJGL — это может заставить загрузчик брать

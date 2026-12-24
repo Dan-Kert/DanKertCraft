@@ -287,40 +287,9 @@ public class InstallWindow {
                 @Override protected Void call() throws Exception {
                     md.dankert.dankertcraft.core.MinecraftInstaller.InstallType type = currentCategory.equals("Fabric") ? md.dankert.dankertcraft.core.MinecraftInstaller.InstallType.FABRIC : md.dankert.dankertcraft.core.MinecraftInstaller.InstallType.VANILLA;
 
-                    // Параллельно запускаем скачивание Java, чтобы оно шло во время загрузки ассетов. Если пользователь
-                    // выбрал конкретную версию, используем её, иначе - auto (installer сам выберет нужную).
-                    Thread javaThread = new Thread(() -> {
-                        try {
-                            if (java == null || java.equalsIgnoreCase("Auto")) {
-                                installer.setupJavaRuntime(ver, this);
-                            } else {
-                                installer.setupJavaRuntime(ver, java, this);
-                            }
-                        } catch (Exception je) {
-                            LogService.warn("[InstallWindow] Ошибка при фоновом скачивании Java: " + je.getMessage());
-                        }
-                    }, "JavaDownload-Thread");
-                    javaThread.setDaemon(true);
-                    javaThread.start();
-
-                    // Установка версии (скачивание JSON/JAR/библиотек/ассетов + Fabric если нужен)
-                    VersionData data = installer.install(ver, type, this);
-
-                    // Ждём максимум 60s, чтобы фоновая загрузка Java успела выполниться; если нет — выполнем синхронно
-                    try {
-                        javaThread.join(60000);
-                    } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
-                    }
-
-                    // принудительно дожидаемся установки Java, если поток ещё жив
-                    if (javaThread.isAlive()) {
-                        if (java == null || java.equalsIgnoreCase("Auto")) {
-                            installer.setupJavaRuntime(ver, this);
-                        } else {
-                            installer.setupJavaRuntime(ver, java, this);
-                        }
-                    }
+                    // Установка версии и Java выполняется внутри installer.install()
+                    String selectedJava = java == null || java.isEmpty() ? "Auto" : java;
+                    VersionData data = installer.install(ver, type, selectedJava, this);
 
                     // сохраняем ту же самую версию Java, что был выбран пользователем;
                     String finalJavaValue = java == null || java.isEmpty() ? "Auto" : java;

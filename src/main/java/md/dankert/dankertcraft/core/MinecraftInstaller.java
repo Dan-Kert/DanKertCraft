@@ -147,6 +147,10 @@ public class MinecraftInstaller {
      * Может поддерживать Vanilla и Fabric установку.
      */
     public VersionData install(String version, InstallType type, ProgressListener listener) throws IOException {
+        return install(version, type, "Auto", listener);
+    }
+
+    public VersionData install(String version, InstallType type, String javaVersion, ProgressListener listener) throws IOException {
         this.listener = listener;
         LogService.info("[MinecraftInstaller] 📥 Начало установки " + type + " Minecraft " + version);
 
@@ -158,8 +162,8 @@ public class MinecraftInstaller {
             fm.prepare(version);
         }
 
-        // Установка Java с отслеживанием прогресса
-        setupJavaRuntime(version, listener);
+        // Установка Java с учётом выбора пользователя, после загрузки JSON версии
+        setupJavaRuntime(version, javaVersion, listener);
 
         return data;
     }
@@ -168,7 +172,11 @@ public class MinecraftInstaller {
      * Alias для install() - используется GameLauncher для совместимости.
      */
     public VersionData prepare(String version, ProgressListener listener) throws IOException {
-        return install(version, InstallType.VANILLA, listener);
+        return prepare(version, "Auto", listener);
+    }
+
+    public VersionData prepare(String version, String javaVersion, ProgressListener listener) throws IOException {
+        return install(version, InstallType.VANILLA, javaVersion, listener);
     }
 
     /**
@@ -447,18 +455,44 @@ public class MinecraftInstaller {
         }
     }
 
-    private int getRequiredJavaVersion(String mcVersion) {
+    public int getRequiredJavaVersion(String mcVersion) {
+        if (mcVersion == null) return 8;
+
+        File jsonFile = new File(workDir, "versions" + File.separator + mcVersion + File.separator + mcVersion + ".json");
+        if (jsonFile.exists()) {
+            try (Reader reader = new FileReader(jsonFile)) {
+                VersionData data = gson.fromJson(reader, VersionData.class);
+                if (data != null && data.javaVersion != null) {
+                    int major = data.javaVersion.majorVersion;
+                    if (major == 16) return 17;
+                    if (major > 0) return major;
+                }
+            } catch (Exception e) {
+                LogService.warn("[MinecraftInstaller] Не удалось прочитать javaVersion из JSON: " + e.getMessage());
+            }
+            return 8;
+        }
+
         if (mcVersion.startsWith("a") || mcVersion.startsWith("b") || mcVersion.startsWith("c") || mcVersion.contains("inf-")) {
             return 8;
         }
+
         try {
             String cleanV = mcVersion.replaceAll("[^0-9.]", "");
             String[] parts = cleanV.split("\\.");
-            if (parts.length >= 2) {
-                int minor = Integer.parseInt(parts[1]);
-                if (minor >= 21) return 21;
-                if (minor >= 17) return 17;
-                return 8;
+            if (parts.length >= 1) {
+                int major = Integer.parseInt(parts[0]);
+                if (major >= 26) return 25;
+                if (major == 1 && parts.length >= 3) {
+                    int minor = Integer.parseInt(parts[1]);
+                    int patch = Integer.parseInt(parts[2]);
+                    if (minor > 20 || (minor == 20 && patch >= 5)) return 21;
+                }
+                if (parts.length >= 2) {
+                    int minor = Integer.parseInt(parts[1]);
+                    if (minor >= 21) return 21;
+                    if (minor >= 17) return 17;
+                }
             }
         } catch (Exception ignored) {}
         return 8;
