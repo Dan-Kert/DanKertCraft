@@ -84,8 +84,9 @@ public class GameLauncher {
         this.workDir = workDir;
     }
 
-    private VersionData tryReadFastLaunchData(JsonObject config, String mcVersion,
-                                             boolean isFabric, MinecraftInstaller installer) throws IOException {
+    private VersionData tryReadFastLaunchData(JsonObject config, String mcVersion, String instanceName,
+                                             boolean isFabric, MinecraftInstaller installer,
+                                             FabricManager fabricManager) throws IOException {
         if (!config.has("downloaded") || !config.get("downloaded").isJsonPrimitive()
             || !config.getAsJsonPrimitive("downloaded").isBoolean()
                 || !config.get("downloaded").getAsBoolean()) {
@@ -109,7 +110,8 @@ public class GameLauncher {
         }
 
         if (isFabric) {
-            File profileJson = new FabricManager(workDir).getCachedProfilePath(mcVersion);
+            String loaderVersion = fabricManager.resolveLoaderVersion(mcVersion, instanceName);
+            File profileJson = fabricManager.findCachedProfile(mcVersion, loaderVersion);
             if (!profileJson.isFile()) return null;
             try (java.io.Reader reader = new java.io.FileReader(profileJson)) {
                 VersionData fabricData = gson.fromJson(reader, VersionData.class);
@@ -221,7 +223,7 @@ public class GameLauncher {
         if (listener != null) listener.onProgress("Проверка файлов игры", 0, 100, 0);
         if (instanceJson != null) {
             try {
-                vanillaData = tryReadFastLaunchData(instanceJson, mcVersion, isFabric, installer);
+                vanillaData = tryReadFastLaunchData(instanceJson, mcVersion, instanceName, isFabric, installer, fabric);
                 if (vanillaData != null) {
                     fastLaunch = true;
                 }
@@ -242,10 +244,10 @@ public class GameLauncher {
         if (fastLaunch) {
             LogService.info("[GameLauncher] Быстрый запуск: локальные файлы сборки используются без сетевой проверки");
             if (isFabric) {
-                File fabricJson = fabric.getCachedProfilePath(mcVersion);
-                try (java.io.Reader reader = new java.io.FileReader(fabricJson)) {
-                    launchData = gson.fromJson(reader, VersionData.class);
-                }
+                String loaderVersion = fabric.resolveLoaderVersion(mcVersion, instanceName);
+                launchData = fabric.loadCachedProfile(mcVersion, loaderVersion);
+                if (launchData == null) throw new Exception("Сохранённый Fabric profile недоступен для loader " + loaderVersion);
+                LogService.info("[Fabric] Быстрый запуск с Loader " + loaderVersion);
             }
         } else {
             if (javaMissingForFastLaunch) {
@@ -325,9 +327,11 @@ public class GameLauncher {
                 }
             } else {
                 if (listener != null) listener.onProgress("Загрузка Fabric", 50, 100, 0);
-                launchData = fabric.prepare(mcVersion);
+                String pinnedLoader = instanceJson != null && instanceJson.has("fabricLoader")
+                        ? instanceJson.get("fabricLoader").getAsString() : null;
+                launchData = fabric.prepare(mcVersion, pinnedLoader, instanceName);
             }
-            fullClasspath.addAll(installer.getLibrariesPaths(launchData));
+            fullClasspath = mergeFabricClasspath(fullClasspath, installer.getLibrariesPaths(launchData));
         } else {
             launchData = vanillaData;
         }
@@ -337,6 +341,10 @@ public class GameLauncher {
             LogService.error("[GameLauncher] " + classpathError);
             if (listener != null) listener.onProgress("Ошибка запуска: " + classpathError, 0, 100, 0);
             throw new Exception(classpathError);
+        }
+        if (isFabric) {
+            LogService.info("[GameLauncher] Fabric classpath после разрешения конфликтов: "
+                    + fullClasspath.size() + " элементов");
         }
 
         // 3. НАТИВЫ И ИСПРАВЛЕНИЕ ПРАВ
@@ -348,7 +356,7 @@ public class GameLauncher {
         }
         fixNativesPermissions(nativesDir);
 
-        String mainClass = determineMainClass(mcVersion, launchData, isFabric);
+        String mainClass = determineMainClass(mcVersion, launchData, vanillaData, isFabric);
 
         if (vanillaData != null && vanillaData.assetIndex != null) {
             try {
@@ -697,12 +705,65 @@ public class GameLauncher {
         }
 
 
-    private String determineMainClass(String version, VersionData data, boolean isFabric) {
-            if (isFabric && data != null && data.mainClass != null) return data.mainClass;
+    private String determineMainClass(String version, VersionData data, VersionData vanillaData, boolean isFabric) {
+            if (isFabric && data != null && data.mainClass != null && !data.mainClass.isEmpty()) return data.mainClass;
+            if (vanillaData != null && vanillaData.mainClass != null && !vanillaData.mainClass.isEmpty()) return vanillaData.mainClass;
             if (data != null && data.mainClass != null && !data.mainClass.isEmpty()) return data.mainClass;
             if (isModernVersion(version)) return "net.minecraft.client.main.Main";
             return "net.minecraft.client.Minecraft";
         }
+
+    private List<String> mergeFabricClasspath(List<String> vanillaClasspath, List<String> fabricLibraries) {
+        List<String> merged = new ArrayList<>();
+        Map<String, Integer> keyIndexes = new java.util.LinkedHashMap<>();
+        for (String path : vanillaClasspath) {
+            String key = libraryKey(path);
+            if (key != null && keyIndexes.containsKey(key)) continue;
+            if (key != null) keyIndexes.put(key, merged.size());
+            merged.add(path);
+        }
+
+        for (String fabricPath : fabricLibraries) {
+            String key = libraryKey(fabricPath);
+            if (key == null) {
+                merged.add(fabricPath);
+                continue;
+            }
+            Integer existingIndex = keyIndexes.get(key);
+            if (existingIndex != null) {
+                merged.set(existingIndex, fabricPath);
+            } else {
+                keyIndexes.put(key, merged.size());
+                merged.add(fabricPath);
+            }
+        }
+        return merged;
+    }
+
+    private String libraryKey(String absolutePath) {
+        if (absolutePath == null) return null;
+        String normalized = absolutePath.replace('\\', '/');
+        int libraryMarker = normalized.lastIndexOf("/libraries/");
+        if (libraryMarker < 0) return null; // Keep client jar in its original position.
+        String relative = normalized.substring(libraryMarker + "/libraries/".length());
+        String[] parts = relative.split("/");
+        if (parts.length < 4) return null;
+        String filename = parts[parts.length - 1];
+        String artifact = parts[parts.length - 3];
+        String version = parts[parts.length - 2];
+        String baseName = artifact + "-" + version;
+        String prefix = baseName + "-";
+        if (!filename.startsWith(baseName) || !filename.endsWith(".jar")) return null;
+        String classifier = filename.equals(baseName + ".jar") ? "" :
+                (filename.startsWith(prefix) ? filename.substring(prefix.length(), filename.length() - 4) : null);
+        if (classifier == null) return null;
+        StringBuilder group = new StringBuilder();
+        for (int i = 0; i < parts.length - 3; i++) {
+            if (group.length() > 0) group.append('.');
+            group.append(parts[i]);
+        }
+        return group + ":" + artifact + (classifier.isEmpty() ? "" : ":" + classifier);
+    }
 
         private boolean isModernVersion(String version) {
             if (version == null || version.isEmpty()) return true;

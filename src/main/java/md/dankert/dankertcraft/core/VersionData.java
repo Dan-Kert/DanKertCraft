@@ -10,6 +10,7 @@ public class VersionData {
     public String id;
     public String type;
     public String mainClass;
+    public String inheritsFrom;
     public String assets;
     public String minecraftArguments;
     public Arguments arguments;

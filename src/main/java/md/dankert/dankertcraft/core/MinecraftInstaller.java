@@ -157,10 +157,15 @@ public class MinecraftInstaller {
      * Может поддерживать Vanilla и Fabric установку.
      */
     public VersionData install(String version, InstallType type, ProgressListener listener) throws IOException {
-        return install(version, type, "Auto", listener);
+        return install(version, type, "Auto", listener, null);
     }
 
     public VersionData install(String version, InstallType type, String javaVersion, ProgressListener listener) throws IOException {
+        return install(version, type, javaVersion, listener, null);
+    }
+
+    public VersionData install(String version, InstallType type, String javaVersion, ProgressListener listener,
+                               String instanceName) throws IOException {
         this.shouldStop = false;
         this.isPaused = false;
         this.totalBytesDownloaded = 0;
@@ -173,7 +178,7 @@ public class MinecraftInstaller {
         if (type == InstallType.FABRIC) {
             LogService.info("[MinecraftInstaller] 🧵 Установка Fabric профиля для версии " + version);
             FabricManager fm = new FabricManager(workDir);
-            fm.prepare(version);
+            fm.prepare(version, null, instanceName);
             if (shouldStop) throw new java.util.concurrent.CancellationException("Установка отменена");
         }
 

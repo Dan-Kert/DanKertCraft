@@ -253,13 +253,14 @@ public class BuildService {
                     if (version != null) {
                         final String v = version;
                         final String t = type;
+                        final String importedInstanceName = instanceDir.getName();
                         new Thread(() -> {
                             try {
                                 MinecraftInstaller installer = MinecraftInstaller.getInstance(workDir);
                                 VersionData data = installer.install(v, MinecraftInstaller.InstallType.VANILLA, null);
                                 if ("Fabric".equalsIgnoreCase(t)) {
                                     FabricManager fm = new FabricManager(workDir);
-                                    fm.prepare(v);
+                                    fm.prepare(v, null, importedInstanceName);
                                 }
                                 LogService.info("[BuildService] Фоновые загрузки пакетов для " + v + " завершены (или инициированы)");
                             } catch (Exception ex) {

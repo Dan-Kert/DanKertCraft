@@ -297,7 +297,7 @@ public class InstallWindow {
                     // Установка версии и Java выполняется внутри installer.install()
                     String selectedJava = java == null || java.isEmpty() ? "Auto" : java;
                     try {
-                        VersionData data = installer.install(ver, type, selectedJava, this);
+                        VersionData data = installer.install(ver, type, selectedJava, this, folderName);
 
                         // Сохраняем настройки сборки после успешной установки
                         String finalJavaValue = java == null || java.isEmpty() ? "Auto" : java;
@@ -308,8 +308,16 @@ public class InstallWindow {
                         if (ram != null && !ram.trim().isEmpty()) finalJson.addProperty("ram", ram);
                         if (nick != null && !nick.trim().isEmpty()) finalJson.addProperty("username", nick.trim());
                         if (installIcon != null && !installIcon.isEmpty()) finalJson.addProperty("icon", installIcon);
+                        File instanceConfigFile = new File(instanceDir, "instance.json");
+                        if (type == md.dankert.dankertcraft.core.MinecraftInstaller.InstallType.FABRIC
+                                && instanceConfigFile.isFile()) {
+                            JsonObject existingConfig = new Gson().fromJson(Files.readString(instanceConfigFile.toPath()), JsonObject.class);
+                            if (existingConfig != null && existingConfig.has("fabricLoader")) {
+                                finalJson.add("fabricLoader", existingConfig.get("fabricLoader"));
+                            }
+                        }
                         finalJson.addProperty("downloaded", true);
-                        Files.writeString(new File(instanceDir, "instance.json").toPath(), new Gson().toJson(finalJson));
+                        Files.writeString(instanceConfigFile.toPath(), new Gson().toJson(finalJson));
 
                         // После успешного завершения установки — обновим грид чтобы иконка появилась
                         Platform.runLater(() -> launcherUI.refreshGamesGrid());
