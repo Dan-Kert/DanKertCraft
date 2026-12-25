@@ -2,19 +2,80 @@ package md.dankert.dankertcraft.core;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
+import md.dankert.dankertcraft.config.ConfigManager;
 import md.dankert.dankertcraft.utils.LogService;
 import md.dankert.dankertcraft.utils.InstanceConfigHelper;
 import java.io.File;
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class GameLauncher {
     private final String workDir;
     private final Gson gson = new Gson();
+
+    private static class MemorySetting {
+        private final long megabytes;
+        private final String xmxArgument;
+
+        private MemorySetting(long megabytes, String xmxArgument) {
+            this.megabytes = megabytes;
+            this.xmxArgument = xmxArgument;
+        }
+    }
+
+    private MemorySetting parseMemorySetting(String rawValue) {
+        String value = rawValue == null ? "" : rawValue.trim();
+        Matcher matcher = Pattern.compile("(?i)^(\\d+(?:[.,]\\d+)?)([gm]?)$").matcher(value);
+        if (!matcher.matches()) {
+            LogService.warn("[GameLauncher] Некорректное значение RAM '" + rawValue + "'; используется 4G");
+            return new MemorySetting(4096L, "-Xmx4G");
+        }
+
+        try {
+            double amount = Double.parseDouble(matcher.group(1).replace(',', '.'));
+            String unit = matcher.group(2).toUpperCase();
+            double megabytes = unit.equals("M") ? amount : amount * 1024.0;
+            if (!Double.isFinite(megabytes) || megabytes <= 0 || megabytes > Long.MAX_VALUE) {
+                throw new NumberFormatException("RAM is outside the supported range");
+            }
+            long roundedMegabytes = Math.round(megabytes);
+            return new MemorySetting(roundedMegabytes, "-Xmx" + roundedMegabytes + "M");
+        } catch (NumberFormatException error) {
+            LogService.warn("[GameLauncher] Некорректное значение RAM '" + rawValue + "'; используется 4G");
+            return new MemorySetting(4096L, "-Xmx4G");
+        }
+    }
+
+    private MemorySetting limitMemoryToAvailable(MemorySetting requested) {
+        try {
+            java.lang.management.OperatingSystemMXBean operatingSystem = ManagementFactory.getOperatingSystemMXBean();
+            if (operatingSystem instanceof com.sun.management.OperatingSystemMXBean) {
+                long totalBytes = ((com.sun.management.OperatingSystemMXBean) operatingSystem).getTotalMemorySize();
+                if (totalBytes > 0) {
+                    double requestedBytes = requested.megabytes * 1_048_576.0;
+                    if (requestedBytes > totalBytes * 0.9) {
+                        long availableMegabytes = (long) Math.floor(totalBytes * 0.8 / (1024.0 * 1024.0));
+                        availableMegabytes = (availableMegabytes / 256L) * 256L;
+                        if (availableMegabytes > 0) {
+                            LogService.warn("[GameLauncher] Запрошенный Xmx " + requested.megabytes
+                                    + " МБ превышает доступную память; используется " + availableMegabytes + " МБ");
+                            return new MemorySetting(availableMegabytes, "-Xmx" + availableMegabytes + "M");
+                        }
+                    }
+                }
+            }
+        } catch (Exception error) {
+            LogService.warn("[GameLauncher] Не удалось проверить объём физической памяти: " + error.getMessage());
+        }
+        return requested;
+    }
 
     public GameLauncher(String workDir) {
         this.workDir = workDir;
@@ -123,7 +184,8 @@ public class GameLauncher {
         boolean is32bit = osArch.contains("x86") && !osArch.contains("x86_64");
         
         LogService.info("[GameLauncher] 🖥️ Платформа: " + (isWindows ? "Windows" : "Unix-подобная") + " (" + osArch + ")");
-        LogService.info("[GameLauncher] Параметры запуска — RAM: " + ram + " GB, ник: " + username);
+        MemorySetting memory = limitMemoryToAvailable(parseMemorySetting(ram));
+        LogService.info("[GameLauncher] Параметры запуска — RAM: " + memory.xmxArgument.substring("-Xmx".length()) + ", ник: " + username);
         
         if (is32bit) {
             LogService.warn("[GameLauncher] ⚠️ 32-bit система обнаружена! Рекомендуется 64-bit Java для лучшей производительности");
@@ -302,7 +364,8 @@ public class GameLauncher {
         // --- 4. СБОРКА КОМАНДЫ JVM ---
         List<String> cmd = new ArrayList<>();
         cmd.add(javaExec);
-        cmd.add("-Xmx" + ram + "G");
+        cmd.add(memory.xmxArgument);
+        cmd.add("-Xms" + Math.min(512L, memory.megabytes) + "M");
 
         String nativesPath = nativesDir.getAbsolutePath();
         // Нормализуем путь к нативам для Windows - старые версии требуют backslashes
@@ -311,13 +374,8 @@ public class GameLauncher {
         }
         cmd.add("-Djava.library.path=" + nativesPath);
 
-        // ОФФЛАЙН РЕЖИМ: сообщаем JVM что аутентификация не требуется
-        cmd.add("-Dcom.mojang.authlib.local.user=" + username);
-        cmd.add("-Dauth.session.has_profile=true");
-        cmd.add("-Dauth.session.profile=1");
         // Не указываем custom yggdrasil environment по умолчанию — это заставляет authlib искать
         // несуществующие сервера
-        cmd.add("-Dauth.session.authenticate=false");
 
         // Не принудительно задаём имена системных библиотек LWJGL — это может заставить загрузчик брать
         // старые системные .so вместо тех, что в папке natives. Даем LWJGL самому найти нативы в natives/.
@@ -378,18 +436,23 @@ public class GameLauncher {
         LogService.info("[GameLauncher] ═══════════════════════════════════════════════════════");
         LogService.info("[GameLauncher] 📋 КОМАНДА ЗАПУСКА:");
         for (int i = 0; i < cmd.size(); i++) {
-            LogService.info("[GameLauncher]   [" + i + "] " + cmd.get(i));
+            if ("-cp".equals(cmd.get(i)) && i + 1 < cmd.size()) {
+                LogService.info("[GameLauncher]   [" + i + "] -cp");
+                LogService.info("[GameLauncher]   Classpath: " + fullClasspath.size() + " элементов");
+                i++;
+            } else {
+                LogService.info("[GameLauncher]   [" + i + "] " + cmd.get(i));
+            }
         }
         LogService.info("[GameLauncher] ═══════════════════════════════════════════════════════");
 
-        // Логирование Classpath
-        LogService.info("[GameLauncher] 📚 CLASSPATH:");
+        // Не печатаем длинный classpath; отсутствующие элементы перечисляем отдельно.
         for (String cp : fullClasspath) {
             File cpFile = new File(cp);
-            String status = cpFile.exists() ? "✓" : "✗";
-            LogService.info("[GameLauncher]   " + status + " " + cp);
+            if (!cpFile.exists()) {
+                LogService.error("[GameLauncher] Отсутствует файл classpath: " + cp);
+            }
         }
-        LogService.info("[GameLauncher] ═══════════════════════════════════════════════════════");
 
         // Логирование переменных окружения
         LogService.info("[GameLauncher] 🔧 ПЕРЕМЕННЫЕ ОКРУЖЕНИЯ:");
@@ -408,33 +471,24 @@ public class GameLauncher {
             boolean isMac = System.getProperty("os.name").toLowerCase().contains("mac");
             String libEnvKey = isMac ? "DYLD_LIBRARY_PATH" : "LD_LIBRARY_PATH";
 
-            List<String> libPaths = new ArrayList<>();
-            // нативы инстанса идут в начало
-            libPaths.add(nativesPath);
-            // системные папки
-            if (isMac) libPaths.add("/usr/lib");
-            else libPaths.add("/usr/lib/x86_64-linux-gnu");
-
-            // добавляем все возможные папки Java-рантайма
-            if (!javaExec.equals("java") && !javaExec.equals("java.exe")) {
-                File javaBinFile = new File(javaExec);
-                String javaHome = javaBinFile.getParentFile().getParent(); // root JRE
-                String[] subPaths = {"lib", "lib/amd64", "lib/amd64/server", "lib/server"};
-                for (String sp : subPaths) {
-                    File dir = new File(javaHome, sp.replace("/", File.separator));
-                    if (dir.exists()) libPaths.add(dir.getAbsolutePath());
-                }
-                LogService.info("[GameLauncher] 📦 Нативные пути Java добавлены: " + libPaths);
+            String inheritedLibPath = System.getenv(libEnvKey);
+            String fullLibs = nativesPath;
+            if (inheritedLibPath != null && !inheritedLibPath.trim().isEmpty()) {
+                fullLibs += File.pathSeparator + inheritedLibPath;
             }
-
-            String fullLibs = String.join(File.pathSeparator, libPaths);
             pb.environment().put(libEnvKey, fullLibs);
             LogService.info("[GameLauncher] 📦 " + libEnvKey + ": " + fullLibs);
 
-            pb.environment().put("ALSOFT_DRIVERS", "pulse,alsa");
-            pb.environment().put("MESA_GL_VERSION_OVERRIDE", "4.6");
-            LogService.info("[GameLauncher] 🔊 ALSOFT_DRIVERS: pulse,alsa");
-            LogService.info("[GameLauncher] 🎮 MESA_GL_VERSION_OVERRIDE: 4.6");
+            String alsDrivers = ConfigManager.getInstance().getStringSetting("alsoft_drivers", "").trim();
+            if (!alsDrivers.isEmpty()) {
+                pb.environment().put("ALSOFT_DRIVERS", alsDrivers);
+                LogService.info("[GameLauncher] 🔊 ALSOFT_DRIVERS: " + alsDrivers);
+            }
+            String mesaOverride = ConfigManager.getInstance().getStringSetting("mesa_gl_override", "").trim();
+            if (!mesaOverride.isEmpty()) {
+                pb.environment().put("MESA_GL_VERSION_OVERRIDE", mesaOverride);
+                LogService.info("[GameLauncher] 🎮 MESA_GL_VERSION_OVERRIDE: " + mesaOverride);
+            }
         }
 
         if (listener != null) listener.onProgress("Игра запускается!", 100, 100, 0);
@@ -478,13 +532,13 @@ public class GameLauncher {
             stdoutReader.start();
             
             // Отслеживаем время игры
-            long startTime = System.currentTimeMillis();
+            long startTime = System.nanoTime();
             Thread playtimeTracker = new Thread(() -> {
                 try {
                     gameProcess.waitFor();
-                    long playtime = (System.currentTimeMillis() - startTime) / 60000; // в минутах
-                    updatePlaytime(instanceName, playtime);
-                    LogService.info("[GameLauncher] ✅ Время игры успешно сохранено: " + playtime + " минут");
+                    long playtimeSeconds = (System.nanoTime() - startTime) / 1_000_000_000L;
+                    updatePlaytime(instanceName, playtimeSeconds);
+                    LogService.info("[GameLauncher] ✅ Время игры успешно сохранено: " + playtimeSeconds + " секунд");
                 } catch (InterruptedException e) {
                     LogService.error("[GameLauncher] Ошибка отслеживания времени: " + e.getMessage());
                     Thread.currentThread().interrupt();
@@ -692,8 +746,8 @@ public class GameLauncher {
             }
         }
 
-        private void updatePlaytime(String instanceName, long playtimeMinutes) {
-            if (instanceName == null || instanceName.isEmpty() || playtimeMinutes < 0) return;
+        private void updatePlaytime(String instanceName, long sessionSeconds) {
+            if (instanceName == null || instanceName.isEmpty() || sessionSeconds < 0) return;
             
             try {
                 File instanceDir = new File(workDir, "instances" + File.separator + instanceName);
@@ -707,23 +761,31 @@ public class GameLauncher {
                 String content = Files.readString(configFile.toPath());
                 JsonObject json = gson.fromJson(content, JsonObject.class);
                 
-                // Получаем текущее время игры в минутах
-                long currentPlaytime = json.has("playtime_minutes") ? json.get("playtime_minutes").getAsLong() : 0;
-                long newPlaytime = Math.max(0, currentPlaytime + playtimeMinutes);
-                
-                // Сохраняем в минутах
-                json.addProperty("playtime_minutes", newPlaytime);
+                // Новое поле хранит секунды; для старых конфигов мигрируем минуты без потерь.
+                long currentSeconds = json.has("playtimeSeconds")
+                        ? json.get("playtimeSeconds").getAsLong()
+                        : (json.has("playtime_minutes") ? json.get("playtime_minutes").getAsLong() * 60L : 0L);
+                long totalSeconds;
+                try {
+                    totalSeconds = Math.addExact(Math.max(0L, currentSeconds), sessionSeconds);
+                } catch (ArithmeticException overflow) {
+                    totalSeconds = Long.MAX_VALUE;
+                }
+                long totalMinutes = totalSeconds / 60L;
+
+                json.addProperty("playtimeSeconds", totalSeconds);
+                json.addProperty("playtime_minutes", totalMinutes);
                 
                 // Также сохраняем в формате "X ч Y м" для отображения
-                long hours = newPlaytime / 60;
-                long minutes = newPlaytime % 60;
+                long hours = totalMinutes / 60;
+                long minutes = totalMinutes % 60;
                 String playtimeDisplay = hours + " ч " + minutes + " м";
                 json.addProperty("playtime", playtimeDisplay);
                 json.addProperty("playtime_updated", java.time.LocalDateTime.now().toString());
                 
                 // Сохраняем обновленный конфиг
                 Files.writeString(configFile.toPath(), gson.toJson(json));
-                LogService.info("[GameLauncher] 📊 Обновлено время игры для " + instanceName + ": " + playtimeDisplay);
+                LogService.info("[GameLauncher] 📊 Обновлено время игры для " + instanceName + ": " + totalSeconds + " секунд (" + playtimeDisplay + ")");
             } catch (Exception e) {
                 LogService.error("[GameLauncher] Ошибка обновления времени игры: " + e.getMessage(), e);
             }

@@ -227,10 +227,9 @@ public class LauncherUI extends Application {
                         JsonObject instanceJson = md.dankert.dankertcraft.utils.InstanceConfigHelper
                                 .loadInstanceConfig(workDir, instanceName);
                         String configuredRam = md.dankert.dankertcraft.utils.InstanceConfigHelper.getRamGB(instanceJson);
-                        try {
-                            int ramGb = Integer.parseInt(configuredRam.trim());
-                            if (ramGb > 0) launchRam = String.valueOf(ramGb);
-                        } catch (Exception ignored) {}
+                        if (configuredRam != null) {
+                            launchRam = configuredRam.trim();
+                        }
 
                         if (instanceJson.has("username") && !instanceJson.get("username").isJsonNull()) {
                             String configuredUsername = instanceJson.get("username").getAsString();
@@ -242,7 +241,7 @@ public class LauncherUI extends Application {
                         LogService.warn("[LauncherUI] Не удалось прочитать настройки сборки: " + configError.getMessage());
                     }
 
-                    LogService.info("[LauncherUI] Запуск сборки " + instanceName + " — RAM: " + launchRam + " GB, ник: " + currentUsername);
+                    LogService.info("[LauncherUI] Запуск сборки " + instanceName + " — RAM: " + launchRam + ", ник: " + currentUsername);
 
                     GameLauncher launcher = new GameLauncher(workDir);
 

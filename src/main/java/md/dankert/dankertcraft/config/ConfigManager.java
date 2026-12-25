@@ -122,6 +122,22 @@ public class ConfigManager {
         saveConfig();
     }
 
+    public String getStringSetting(String key, String defaultValue) {
+        if (config.settings == null) {
+            config.settings = new HashMap<>();
+        }
+        Object value = config.settings.get(key);
+        return value instanceof String ? (String) value : defaultValue;
+    }
+
+    public void setStringSetting(String key, String value) {
+        if (config.settings == null) {
+            config.settings = new HashMap<>();
+        }
+        config.settings.put(key, value);
+        saveConfig();
+    }
+
     public String getTheme() {
         return config.theme != null ? config.theme : "dark";
     }

@@ -37,6 +37,8 @@ import java.util.stream.Collectors;
 import javafx.animation.ScaleTransition;
 import javafx.util.Duration;
 import javafx.scene.shape.Rectangle;
+import java.lang.management.ManagementFactory;
+import java.util.regex.Pattern;
 
 public class InstanceView extends VBox {
 
@@ -169,9 +171,14 @@ public class InstanceView extends VBox {
         infoBar.setPadding(new Insets(20));
         infoBar.setStyle("-fx-background-radius: 10; -fx-border-color: #252525; -fx-border-radius: 10;");
 
-        // Рассчитываем время в часах из playtime_minutes
+        // Новое поле хранит секунды; минуты отображения вычисляются из него.
         String playtimeDisplay = "0ч 0м";
-        if (config.has("playtime_minutes")) {
+        if (config.has("playtimeSeconds")) {
+            long minutes = Math.max(0L, config.get("playtimeSeconds").getAsLong()) / 60L;
+            long hours = minutes / 60;
+            long mins = minutes % 60;
+            playtimeDisplay = hours + "ч " + mins + "м";
+        } else if (config.has("playtime_minutes")) {
             long minutes = config.get("playtime_minutes").getAsLong();
             long hours = minutes / 60;
             long mins = minutes % 60;
@@ -412,10 +419,12 @@ public class InstanceView extends VBox {
         head.setStyle("-fx-text-fill: white; -fx-font-size: 20px; -fx-font-weight: bold;");
 
         // Поле ОЗУ
-        Label ramLabel = new Label(IconProvider.extractText(t("label.memory")));
+        Label ramLabel = new Label(IconProvider.extractText(t("label.memory")) + " (ГБ)");
         ramLabel.setStyle("-fx-text-fill: " + Themes.Colors.TEXT_SECONDARY + "; -fx-font-size: 12px;");
 
-        TextField ramField = new TextField(config.get("ram").getAsString());
+        String originalRam = config.has("ram") && !config.get("ram").isJsonNull()
+            ? config.get("ram").getAsString() : "4";
+        TextField ramField = new TextField(originalRam);
         ramField.setPromptText(t("label.ram.example"));
         ramField.setStyle("-fx-background-color: " + Themes.Colors.BG_SECONDARY + "; -fx-text-fill: white; -fx-border-color: " + Themes.Colors.BORDER_COLOR + "; " +
                 "-fx-background-radius: 5; -fx-border-radius: 5; -fx-padding: 10;");
@@ -443,7 +452,15 @@ public class InstanceView extends VBox {
                 "-fx-padding: 12; -fx-background-radius: 5; -fx-font-size: 14px;");
 
         saveBtn.setOnAction(e -> {
-            updateConfigField("ram", ramField.getText());
+            String enteredRam = ramField.getText().trim();
+            if (!enteredRam.equals(originalRam.trim())) {
+                String validationMessage = validateRamSetting(enteredRam);
+                if (validationMessage != null) {
+                    new Alert(Alert.AlertType.WARNING, validationMessage, ButtonType.OK).showAndWait();
+                    return;
+                }
+                updateConfigField("ram", enteredRam);
+            }
             updateConfigField("javaPath", javaBox.getValue());
             stage.close();
             if (onRefreshNeeded != null) onRefreshNeeded.run();
@@ -465,6 +482,39 @@ public class InstanceView extends VBox {
 
         stage.setScene(scene);
         stage.show();
+    }
+
+    private String validateRamSetting(String value) {
+        if (value == null || !Pattern.matches("\\d+(?:[.,]\\d+)?", value.trim())) {
+            return "Введите объём ОЗУ числом в гигабайтах, например 4 или 2,5.";
+        }
+
+        final double gigabytes;
+        try {
+            gigabytes = Double.parseDouble(value.trim().replace(',', '.'));
+        } catch (NumberFormatException error) {
+            return "Не удалось разобрать объём ОЗУ. Введите число в гигабайтах.";
+        }
+        if (!Double.isFinite(gigabytes) || gigabytes < 1.0) {
+            return "Объём ОЗУ должен быть не меньше 1 ГБ.";
+        }
+
+        try {
+            java.lang.management.OperatingSystemMXBean operatingSystem = ManagementFactory.getOperatingSystemMXBean();
+            if (operatingSystem instanceof com.sun.management.OperatingSystemMXBean) {
+                long totalBytes = ((com.sun.management.OperatingSystemMXBean) operatingSystem).getTotalMemorySize();
+                if (totalBytes > 0) {
+                    double maxGigabytes = totalBytes * 0.8 / (1024.0 * 1024.0 * 1024.0);
+                    if (gigabytes <= maxGigabytes) return null;
+                    return String.format(java.util.Locale.ROOT,
+                            "Объём ОЗУ не должен превышать 80%% физической памяти (%.2f ГБ).",
+                            maxGigabytes);
+                }
+            }
+        } catch (Exception error) {
+            LogService.warn("[InstanceView] Не удалось определить физическую память для проверки RAM: " + error.getMessage());
+        }
+        return "Не удалось определить физическую память компьютера, поэтому значение ОЗУ не сохранено.";
     }
 
     private void updateConfigField(String key, String value) {
