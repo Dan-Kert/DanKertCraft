@@ -1,6 +1,8 @@
 package md.dankert.dankertcraft.core;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import md.dankert.dankertcraft.config.ConfigManager;
 import md.dankert.dankertcraft.utils.LogService;
@@ -13,6 +15,7 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -121,44 +124,27 @@ public class GameLauncher {
         for (VersionData.Library library : data.libraries) {
             if (!installer.isLibraryAllowed(library)) continue;
 
-            VersionData.Artifact artifact = library.downloads == null ? null : library.downloads.artifact;
-            if (artifact != null) {
-                if (artifact.path == null || !new File(workDir, "libraries" + File.separator + artifact.path).isFile()) {
-                    return false;
-                }
-            } else if ((library.natives == null || library.natives.isEmpty())
-                    && (library.downloads == null || library.downloads.classifiers == null)) {
-                String artifactPath = mavenCoordinatePath(library.name);
-                if (artifactPath != null && !new File(workDir, "libraries" + File.separator + artifactPath).isFile()) {
-                    return false;
-                }
+            String classpathPath = installer.getLibraryClasspathPath(library);
+            if (classpathPath != null && !new File(workDir, "libraries" + File.separator + classpathPath).isFile()) {
+                return false;
             }
 
-            if (library.natives != null && library.downloads != null && library.downloads.classifiers != null) {
-                String osKey = System.getProperty("os.name").toLowerCase().contains("win") ? "windows"
-                        : System.getProperty("os.name").toLowerCase().contains("mac") ? "osx" : "linux";
-                String classifier = library.natives.get(osKey);
-                if (classifier != null) {
-                    String arch = System.getProperty("os.arch").contains("64") ? "64" : "32";
-                    classifier = classifier.replace("${arch}", arch);
-                    VersionData.Artifact nativeArtifact = library.downloads.classifiers.get(classifier);
-                    if (nativeArtifact != null && (nativeArtifact.path == null
-                            || !new File(workDir, "libraries" + File.separator + nativeArtifact.path).isFile())) {
-                        return false;
-                    }
+            VersionData.Artifact nativeArtifact = MinecraftInstaller.selectNativeArtifact(library,
+                    getCurrentOsFamily());
+            if (nativeArtifact != null) {
+                if (nativeArtifact.path == null || !new File(workDir, "libraries" + File.separator + nativeArtifact.path).isFile()) {
+                    return false;
                 }
             }
         }
         return true;
     }
 
-    private String mavenCoordinatePath(String coordinate) {
-        if (coordinate == null) return null;
-        String[] parts = coordinate.split(":");
-        if (parts.length < 3) return null;
-        String classifier = parts.length > 3 ? "-" + parts[3] : "";
-        return parts[0].replace('.', '/') + "/" + parts[1] + "/" + parts[2]
-                + "/" + parts[1] + "-" + parts[2] + classifier + ".jar";
+    private String getCurrentOsFamily() {
+        String os = System.getProperty("os.name", "").toLowerCase();
+        if (os.contains("win")) return "windows";
+        if (os.contains("mac")) return "osx";
+        return "linux";
     }
 
     private boolean isRuntimeJavaReady(int version, String executableName) {
@@ -357,9 +343,64 @@ public class GameLauncher {
         if (listener != null) listener.onProgress("Распаковка нативов", 90, 100, 0);
         File nativesDir = new File(instanceDir, "natives");
         installer.extractNatives(vanillaData, nativesDir);
+        if (isFabric && launchData != null && launchData != vanillaData) {
+            installer.extractNatives(launchData, nativesDir);
+        }
         fixNativesPermissions(nativesDir);
 
         String mainClass = determineMainClass(mcVersion, launchData, isFabric);
+
+        if (vanillaData != null && vanillaData.assetIndex != null) {
+            try {
+                MinecraftInstaller.AssetLayout assetLayout = installer.readAssetLayout(vanillaData.assetIndex.id);
+                if (assetLayout.mapToResources) {
+                    File resourcesDirectory = new File(instanceDir, "resources");
+                    boolean resourcesMissingOrEmpty = !resourcesDirectory.isDirectory()
+                            || (resourcesDirectory.list() == null || resourcesDirectory.list().length == 0);
+                    if (!fastLaunch || resourcesMissingOrEmpty) {
+                        installer.syncMappedResources(vanillaData.assetIndex.id, instanceDir);
+                    }
+                } else if (assetLayout.virtual) {
+                    installer.syncVirtualAssets(vanillaData.assetIndex.id);
+                }
+            } catch (Exception assetError) {
+                LogService.warn("[GameLauncher] Не удалось подготовить legacy assets: " + assetError.getMessage());
+            }
+        }
+
+        String assetsDirPath = new File(workDir, "assets").getAbsolutePath();
+        if (vanillaData != null && vanillaData.assetIndex != null) {
+            try {
+                MinecraftInstaller.AssetLayout assetLayout = installer.readAssetLayout(vanillaData.assetIndex.id);
+                if (assetLayout.mapToResources) {
+                    assetsDirPath = new File(instanceDir, "resources").getAbsolutePath();
+                } else if (assetLayout.virtual) {
+                    assetsDirPath = new File(workDir, "assets" + File.separator + "virtual"
+                            + File.separator + vanillaData.assetIndex.id).getAbsolutePath();
+                }
+            } catch (Exception ignored) {}
+        }
+        String gameDirPath = instanceDir.getAbsolutePath();
+        if (isWindows) {
+            gameDirPath = gameDirPath.replace("/", "\\");
+            assetsDirPath = assetsDirPath.replace("/", "\\");
+        }
+        UUID offlineUuid = UUID.nameUUIDFromBytes(("OfflinePlayer:" + username).getBytes(StandardCharsets.UTF_8));
+        String assetId = vanillaData.assetIndex != null && vanillaData.assetIndex.id != null
+                ? vanillaData.assetIndex.id : "legacy";
+        Map<String, String> placeholders = createArgumentPlaceholders(username, offlineUuid.toString(), mcVersion,
+            gameDirPath, assetsDirPath, assetId, nativesDir.getAbsolutePath(), fullClasspath, vanillaData);
+
+        List<VersionData> launchProfiles = new ArrayList<>();
+        launchProfiles.add(vanillaData);
+        if (isFabric && launchData != null && launchData != vanillaData) launchProfiles.add(launchData);
+        List<String> profileJvmArguments = collectProfileArguments(launchProfiles, true, placeholders);
+        List<String> gameArguments = collectProfileArguments(launchProfiles, false, placeholders);
+        boolean hasProfileArguments = hasProfileArguments(launchProfiles);
+        if (!hasProfileArguments && (isModern || isFabric)) {
+            gameArguments = createFallbackGameArguments(username, mcVersion, gameDirPath, assetsDirPath, assetId, offlineUuid);
+        }
+        gameArguments = removeEmptyGameOptionPairs(gameArguments);
 
         // --- 4. СБОРКА КОМАНДЫ JVM ---
         List<String> cmd = new ArrayList<>();
@@ -372,60 +413,27 @@ public class GameLauncher {
         if (isWindows) {
             nativesPath = nativesPath.replace("/", "\\");
         }
-        cmd.add("-Djava.library.path=" + nativesPath);
-
-        // Не указываем custom yggdrasil environment по умолчанию — это заставляет authlib искать
-        // несуществующие сервера
-
-        // Не принудительно задаём имена системных библиотек LWJGL — это может заставить загрузчик брать
-        // старые системные .so вместо тех, что в папке natives. Даем LWJGL самому найти нативы в natives/.
-        // Для UNIX‑платформ добавляем явную библиотечную папку и allocator.
-        if (!isWindows) {
-            cmd.add("-Dorg.lwjgl.system.allocator=system");
-            cmd.add("-Dorg.lwjgl.librarypath=" + nativesPath);
-        }
-        cmd.add("-Dfile.encoding=UTF-8");
-        
-        // Нормализуем user.dir для Windows - используем backslashes для старых версий
         String userDir = instanceDir.getAbsolutePath();
         if (isWindows) {
             userDir = userDir.replace("/", "\\");
         }
+
+        List<String> normalizedJvmArguments = normalizeJvmArguments(profileJvmArguments);
+        if (!isWindows) cmd.add("-Dorg.lwjgl.system.allocator=system");
+        cmd.add("-Dfile.encoding=UTF-8");
         cmd.add("-Duser.dir=" + userDir);
         cmd.add("-Dlog4j2.formatMsgNoLookups=true");
+        cmd.addAll(normalizedJvmArguments);
 
+        // Always normalize to exactly one classpath pair and one java.library.path property.
+        if (normalizedJvmArguments.stream().noneMatch(arg -> arg.startsWith("-Djava.library.path="))) {
+            cmd.add("-Djava.library.path=" + nativesPath);
+        }
         cmd.add("-cp");
         cmd.add(String.join(File.pathSeparator, fullClasspath));
-
         cmd.add(mainClass);
 
-        // 7. АРГУМЕНТЫ ИГРЫ
-        if (isModern || isFabric) {
-            cmd.add("--username"); cmd.add(username);
-            cmd.add("--version"); cmd.add(mcVersion);
-            
-            // Нормализуем пути для аргументов на Windows
-            String gameDirPath = instanceDir.getAbsolutePath();
-            String assetsDirPath = new File(workDir, "assets").getAbsolutePath();
-            if (isWindows) {
-                gameDirPath = gameDirPath.replace("/", "\\");
-                assetsDirPath = assetsDirPath.replace("/", "\\");
-            }
-            
-            cmd.add("--gameDir"); cmd.add(gameDirPath);
-            cmd.add("--assetsDir"); cmd.add(assetsDirPath);
-
-            String assetId = (vanillaData.assetIndex != null) ? vanillaData.assetIndex.id : "legacy";
-            cmd.add("--assetIndex"); cmd.add(assetId);
-            
-            // Для современных версий (например 1.19) передаём структурно корректные offline-значения,
-            // чтобы authlib не падал при попытке валидации профиля.
-            UUID offlineUuid = UUID.nameUUIDFromBytes(("OfflinePlayer:" + username).getBytes(StandardCharsets.UTF_8));
-            cmd.add("--uuid"); cmd.add(offlineUuid.toString());
-            cmd.add("--accessToken"); cmd.add("offline");
-            cmd.add("--userType"); cmd.add("mojang");
-            cmd.add("--userProperties"); cmd.add("{}");
-        }
+        cmd.addAll(gameArguments);
 
         ProcessBuilder pb = new ProcessBuilder(cmd);
         pb.directory(instanceDir);
@@ -746,6 +754,189 @@ public class GameLauncher {
             }
         }
 
+        private Map<String, String> createArgumentPlaceholders(String username, String offlineUuid, String mcVersion,
+                                                               String gameDir, String assetsDir, String assetId,
+                                                               String nativesDirectory, List<String> classpath,
+                                                               VersionData versionData) {
+            String normalizedNatives = System.getProperty("os.name", "").toLowerCase().contains("win")
+                    ? nativesDirectory.replace("/", "\\") : nativesDirectory;
+            String classpathValue = String.join(File.pathSeparator, classpath);
+            String versionType = versionData != null && versionData.type != null && !versionData.type.isEmpty()
+                    ? versionData.type : "release";
+            Map<String, String> values = new java.util.HashMap<>();
+            values.put("auth_player_name", username);
+            values.put("auth_uuid", offlineUuid);
+            values.put("auth_access_token", "offline");
+            values.put("auth_session", "token:offline:" + offlineUuid);
+            values.put("user_type", "mojang");
+            values.put("user_properties", "{}");
+            values.put("version_name", mcVersion);
+            values.put("version_type", versionType);
+            values.put("game_directory", gameDir);
+            values.put("assets_root", assetsDir);
+            values.put("game_assets", assetsDir);
+            values.put("assets_index_name", assetId);
+            values.put("natives_directory", normalizedNatives);
+            values.put("library_directory", new File(workDir, "libraries").getAbsolutePath());
+            values.put("classpath", classpathValue);
+            values.put("classpath_separator", File.pathSeparator);
+            values.put("launcher_name", "DanKertCraft");
+            values.put("launcher_version", "1.0");
+            values.put("clientid", "");
+            values.put("auth_xuid", "");
+            values.put("resolution_width", "");
+            values.put("resolution_height", "");
+            return values;
+        }
+
+        private boolean hasProfileArguments(List<VersionData> profiles) {
+            for (VersionData profile : profiles) {
+                if (profile == null) continue;
+                if (profile.arguments != null) return true;
+                if (profile.minecraftArguments != null && !profile.minecraftArguments.trim().isEmpty()) return true;
+            }
+            return false;
+        }
+
+        private List<String> collectProfileArguments(List<VersionData> profiles, boolean jvm,
+                                                     Map<String, String> placeholders) {
+            List<String> collected = new ArrayList<>();
+            for (VersionData profile : profiles) {
+                if (profile == null) continue;
+                if (profile.arguments != null) {
+                    List<Object> source = jvm ? profile.arguments.jvm : profile.arguments.game;
+                    if (source != null) {
+                        for (Object value : source) {
+                            appendArgumentValue(collected, value, placeholders);
+                        }
+                    }
+                } else if (!jvm && profile.minecraftArguments != null && !profile.minecraftArguments.trim().isEmpty()) {
+                    for (String argument : profile.minecraftArguments.trim().split("\\s+")) {
+                        addResolvedArgument(collected, argument, placeholders);
+                    }
+                }
+            }
+            return collected;
+        }
+
+        private void appendArgumentValue(List<String> result, Object rawValue, Map<String, String> placeholders) {
+            JsonElement value = gson.toJsonTree(rawValue);
+            if (value == null || value.isJsonNull()) return;
+            if (value.isJsonPrimitive()) {
+                addResolvedArgument(result, value.getAsString(), placeholders);
+                return;
+            }
+            if (!value.isJsonObject()) return;
+            JsonObject conditional = value.getAsJsonObject();
+            if (!matchesArgumentRules(conditional.getAsJsonArray("rules"))) return;
+            JsonElement conditionalValue = conditional.get("value");
+            if (conditionalValue == null || conditionalValue.isJsonNull()) return;
+            if (conditionalValue.isJsonArray()) {
+                JsonArray values = conditionalValue.getAsJsonArray();
+                for (JsonElement element : values) {
+                    if (element.isJsonPrimitive()) addResolvedArgument(result, element.getAsString(), placeholders);
+                }
+            } else if (conditionalValue.isJsonPrimitive()) {
+                addResolvedArgument(result, conditionalValue.getAsString(), placeholders);
+            }
+        }
+
+        private boolean matchesArgumentRules(JsonArray rules) {
+            if (rules == null) return true;
+            boolean allowed = false;
+            for (JsonElement element : rules) {
+                if (!element.isJsonObject()) continue;
+                JsonObject rule = element.getAsJsonObject();
+                if (!matchesArgumentRule(rule)) continue;
+                allowed = "allow".equalsIgnoreCase(getJsonString(rule, "action", "disallow"));
+            }
+            return allowed;
+        }
+
+        private boolean matchesArgumentRule(JsonObject rule) {
+            JsonElement osElement = rule.get("os");
+            if (osElement != null && osElement.isJsonObject()) {
+                JsonObject os = osElement.getAsJsonObject();
+                String expectedName = getJsonString(os, "name", null);
+                if (expectedName != null && !expectedName.equalsIgnoreCase(getCurrentOsFamily())) return false;
+                String expectedArch = getJsonString(os, "arch", null);
+                if (expectedArch != null && !matchesArchitecture(expectedArch)) return false;
+            }
+            JsonElement featuresElement = rule.get("features");
+            if (featuresElement != null && featuresElement.isJsonObject()) {
+                for (Map.Entry<String, JsonElement> feature : featuresElement.getAsJsonObject().entrySet()) {
+                    // Все поддерживаемые launcher features из профилей по умолчанию равны false.
+                    if (feature.getValue().isJsonPrimitive() && feature.getValue().getAsBoolean()) return false;
+                }
+            }
+            return true;
+        }
+
+        private boolean matchesArchitecture(String expression) {
+            String arch = System.getProperty("os.arch", "");
+            String normalized = arch.toLowerCase();
+            try {
+                return Pattern.matches(expression, arch)
+                        || Pattern.matches(expression, normalized)
+                        || (normalized.equals("amd64") && Pattern.matches(expression, "x86_64"))
+                    || (normalized.equals("x86_64") && Pattern.matches(expression, "amd64"))
+                    || ((normalized.equals("arm64") || normalized.equals("aarch64"))
+                    && (Pattern.matches(expression, "arm64") || Pattern.matches(expression, "aarch64")));
+            } catch (RuntimeException ignored) {
+                return expression.equalsIgnoreCase(arch);
+            }
+        }
+
+        private String getJsonString(JsonObject object, String key, String defaultValue) {
+            JsonElement value = object.get(key);
+            return value != null && value.isJsonPrimitive() ? value.getAsString() : defaultValue;
+        }
+
+        private void addResolvedArgument(List<String> result, String argument, Map<String, String> placeholders) {
+            Matcher matcher = Pattern.compile("\\$\\{([^}]+)}").matcher(argument);
+            StringBuffer resolved = new StringBuffer();
+            while (matcher.find()) {
+                String replacement = placeholders.getOrDefault(matcher.group(1), "");
+                matcher.appendReplacement(resolved, Matcher.quoteReplacement(replacement));
+            }
+            matcher.appendTail(resolved);
+            result.add(resolved.toString());
+        }
+
+        private List<String> normalizeJvmArguments(List<String> profileArguments) {
+            List<String> normalized = new ArrayList<>();
+            for (int i = 0; i < profileArguments.size(); i++) {
+                String argument = profileArguments.get(i);
+                if ("-cp".equals(argument) || "-classpath".equals(argument)) {
+                    if (i + 1 < profileArguments.size()) i++;
+                    continue;
+                }
+                if (argument.startsWith("-Djava.library.path=")) continue;
+                normalized.add(argument);
+            }
+            // Arguments may contain unresolved variables only if supplied by an unexpected structure;
+            // fail closed by removing any remaining placeholder markers before ProcessBuilder.
+            for (int i = 0; i < normalized.size(); i++) {
+                normalized.set(i, normalized.get(i).replaceAll("\\$\\{[^}]*}", ""));
+            }
+            return normalized;
+        }
+
+        private List<String> createFallbackGameArguments(String username, String mcVersion, String gameDir,
+                                                          String assetsDir, String assetId, UUID offlineUuid) {
+            List<String> arguments = new ArrayList<>();
+            arguments.add("--username"); arguments.add(username);
+            arguments.add("--version"); arguments.add(mcVersion);
+            arguments.add("--gameDir"); arguments.add(gameDir);
+            arguments.add("--assetsDir"); arguments.add(assetsDir);
+            arguments.add("--assetIndex"); arguments.add(assetId);
+            arguments.add("--uuid"); arguments.add(offlineUuid.toString());
+            arguments.add("--accessToken"); arguments.add("offline");
+            arguments.add("--userType"); arguments.add("mojang");
+            arguments.add("--userProperties"); arguments.add("{}");
+            return arguments;
+        }
+
         private void updatePlaytime(String instanceName, long sessionSeconds) {
             if (instanceName == null || instanceName.isEmpty() || sessionSeconds < 0) return;
             
@@ -789,5 +980,21 @@ public class GameLauncher {
             } catch (Exception e) {
                 LogService.error("[GameLauncher] Ошибка обновления времени игры: " + e.getMessage(), e);
             }
+        }
+    
+        private List<String> removeEmptyGameOptionPairs(List<String> arguments) {
+            List<String> filtered = new ArrayList<>();
+            for (int i = 0; i < arguments.size(); i++) {
+                String argument = arguments.get(i);
+                if (argument != null && argument.startsWith("--")
+                        && i + 1 < arguments.size()
+                        && arguments.get(i + 1) != null
+                        && arguments.get(i + 1).isEmpty()) {
+                    i++;
+                    continue;
+                }
+                if (argument != null) filtered.add(argument);
+            }
+            return filtered;
         }
     }

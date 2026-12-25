@@ -8,6 +8,7 @@ import java.util.Map;
  */
 public class VersionData {
     public String id;
+    public String type;
     public String mainClass;
     public String assets;
     public String minecraftArguments;
@@ -45,6 +46,11 @@ public class VersionData {
         public LibraryDownloads downloads;
         public List<Rule> rules;
         public Map<String, String> natives;
+        public Extract extract;
+    }
+
+    public static class Extract {
+        public List<String> exclude;
     }
 
     public static class LibraryDownloads {
@@ -62,10 +68,13 @@ public class VersionData {
     public static class Rule {
         public String action;
         public OSRule os;
+        public Map<String, Boolean> features;
     }
 
     public static class OSRule {
         public String name;
+        public String arch;
+        public String version;
     }
 
     public static class JavaVersion {

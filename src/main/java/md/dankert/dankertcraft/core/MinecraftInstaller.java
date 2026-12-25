@@ -25,6 +25,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -178,7 +179,7 @@ public class MinecraftInstaller {
 
         // Установка Java с учётом выбора пользователя, после загрузки JSON версии
         setupJavaRuntime(version, javaVersion, listener);
-        if (shouldStop) throw new java.util.concurrent.CancellationException("Установка отменена");
+        if (shouldStop) throw new java.util.concurrent.CancellationException("Установка отменаена");
 
         return data;
     }
@@ -339,19 +340,18 @@ public class MinecraftInstaller {
         }
         
         // Загружаем нативные библиотеки с правильной обработкой платформы
-        if (lib.natives != null && lib.natives.containsKey(osFamily)) {
-            String classifier = lib.natives.get(osFamily);
-            if (lib.downloads != null && lib.downloads.classifiers != null) {
-                VersionData.Artifact nativeArt = lib.downloads.classifiers.get(classifier);
-                if (nativeArt != null) {
-                    downloadArtifact(nativeArt);
+        VersionData.Artifact nativeArt = selectNativeArtifact(lib, osFamily);
+        if (nativeArt != null) {
+            downloadArtifact(nativeArt);
+        } else if (lib.natives != null && lib.natives.containsKey(osFamily)
+                && (lib.downloads == null || lib.downloads.classifiers == null)) {
+                String classifier = replaceNativeArch(lib.natives.get(osFamily));
+                if (lib.name != null && classifier != null) {
+                    // Старые версии: строим путь с классификатором вручную
+                    String mavenName = lib.name + ":" + classifier;
+                    String path = convertMavenToPath(mavenName);
+                    downloadArtifactByPath(path, LIBRARIES_URL, null);
                 }
-            } else if (lib.name != null) {
-                // Старые версии: строим путь с классификатором вручную
-                String mavenName = lib.name + ":" + classifier;
-                String path = convertMavenToPath(mavenName);
-                downloadArtifactByPath(path, LIBRARIES_URL, null);
-            }
         }
     }
     
@@ -468,8 +468,15 @@ public class MinecraftInstaller {
                     }
 
                     if (isLegacy) {
-                        File virtualFile = new File(workDir, "assets" + File.separator + "virtual" + File.separator + "legacy" + File.separator + assetName);
-                        if (!virtualFile.exists() || downloaded) {
+                        File virtualFile;
+                        if (mapToResources) {
+                            // Resources are mapped later into the instance game directory.
+                            virtualFile = null;
+                        } else {
+                            virtualFile = new File(workDir, "assets" + File.separator + "virtual"
+                                    + File.separator + indexName + File.separator + assetName);
+                        }
+                        if (virtualFile != null && (!virtualFile.exists() || downloaded)) {
                             File virtParent = virtualFile.getParentFile();
                             if (virtParent != null) virtParent.mkdirs();
                             Files.copy(objectFile.toPath(), virtualFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
@@ -523,6 +530,9 @@ public class MinecraftInstaller {
         System.out.println();
         LogService.info("[MinecraftInstaller] Итог загрузки ассетов: ок=" + currentAsset[0]
                 + ", ошибок=" + errors.get() + ", " + seconds + " с");
+        if (!shouldStop) {
+            syncMappedResourcesForInstances();
+        }
         if (!shouldStop && networkOffline.get()) throw new IOException("Нет соединения с сетью");
         if (!shouldStop && errors.get() > 0) throw new IOException("Не скачано ассетов: " + errors.get());
     }
@@ -625,20 +635,35 @@ public class MinecraftInstaller {
      */
     public static VersionData.Artifact selectNativeArtifact(VersionData.Library lib, String osFamily) {
         if (lib == null || lib.downloads == null || lib.downloads.classifiers == null) return null;
+        Map<String, VersionData.Artifact> classifiers = lib.downloads.classifiers;
+        boolean arm64 = isArm64();
+        if ("linux".equals(osFamily) && arm64) {
+            VersionData.Artifact armNative = classifiers.get("natives-linux-arm64");
+            if (armNative == null) armNative = classifiers.get("natives-linux-aarch64");
+            if (armNative != null) return armNative;
+        }
+
         String classifierKey = null;
         if (lib.natives != null) {
             classifierKey = lib.natives.get(osFamily);
-            if (classifierKey == null) {
-                // попытка обойти отсутствие ключа в map
-                classifierKey = lib.natives.get("windows");
-                if (classifierKey == null) classifierKey = lib.natives.get("osx");
-                if (classifierKey == null) classifierKey = lib.natives.get("linux");
-            }
         }
         if (classifierKey == null) return null;
-        VersionData.Artifact art = lib.downloads.classifiers.get("natives-" + classifierKey);
-        if (art == null) art = lib.downloads.classifiers.get(classifierKey);
+        classifierKey = replaceNativeArch(classifierKey);
+        VersionData.Artifact art = classifiers.get(classifierKey);
+        if (art == null) art = classifiers.get("natives-" + classifierKey);
         return art;
+    }
+
+    private static String replaceNativeArch(String classifier) {
+        if (classifier == null) return null;
+        String arch = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
+        String archValue = arch.contains("64") || arch.equals("aarch64") || arch.equals("arm64") ? "64" : "32";
+        return classifier.replace("${arch}", archValue);
+    }
+
+    private static boolean isArm64() {
+        String arch = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
+        return arch.equals("aarch64") || arch.equals("arm64");
     }
 
     public void extractNatives(VersionData data, File targetNativesDir) throws IOException {
@@ -646,23 +671,31 @@ public class MinecraftInstaller {
         if (!targetNativesDir.exists()) targetNativesDir.mkdirs();
 
         for (VersionData.Library lib : data.libraries) {
+            if (!isLibraryAllowed(lib)) continue;
             VersionData.Artifact nativeArt = selectNativeArtifact(lib, osFamily);
             if (nativeArt != null) {
                 File nativeJar = new File(workDir, "libraries" + File.separator + nativeArt.path);
-                if (nativeJar.exists()) unzipNatives(nativeJar, targetNativesDir);
+                if (nativeJar.exists()) unzipNatives(nativeJar, targetNativesDir,
+                        lib.extract == null ? Collections.emptyList() : lib.extract.exclude);
             }
         }
     }
 
-    private void unzipNatives(File zipFile, File destDir) throws IOException {
+    private void unzipNatives(File zipFile, File destDir, List<String> excludedPaths) throws IOException {
         // универсальный распаковщик – извлекает только бинарные файлы из архива
         try (ZipInputStream zis = new ZipInputStream(new FileInputStream(zipFile))) {
             ZipEntry entry;
             while ((entry = zis.getNextEntry()) != null) {
                 String name = entry.getName();
                 String fileName = new File(name).getName();
+                String normalizedName = name.replace('\\', '/');
+                boolean excluded = excludedPaths != null && excludedPaths.stream()
+                    .filter(Objects::nonNull)
+                    .map(path -> path.replace('\\', '/'))
+                    .anyMatch(path -> path.endsWith("/")
+                        ? normalizedName.startsWith(path) : normalizedName.equals(path));
                 // фильтруем по расширению, пропускаем мета‑инф
-                if ((name.endsWith(".so") || name.endsWith(".dll") || name.endsWith(".dylib")) && !name.contains("META-INF")) {
+                if (!excluded && (name.endsWith(".so") || name.endsWith(".dll") || name.endsWith(".dylib")) && !name.contains("META-INF")) {
                     File outFile = new File(destDir, fileName);
                     try (FileOutputStream fos = new FileOutputStream(outFile)) {
                         zis.transferTo(fos);
@@ -683,9 +716,8 @@ public class MinecraftInstaller {
         if (data == null || data.libraries == null) return paths;
         for (VersionData.Library lib : data.libraries) {
             if (!isLibraryAllowed(lib)) continue;
-            if (lib.downloads != null && lib.downloads.classifiers != null) continue;
-            String relativePath = (lib.downloads != null && lib.downloads.artifact != null)
-                    ? lib.downloads.artifact.path : convertMavenToPath(lib.name);
+            String relativePath = getLibraryClasspathPath(lib);
+            if (relativePath == null || relativePath.isEmpty()) continue;
             File libFile = new File(workDir, "libraries/" + relativePath);
             if (libFile.exists()) {
                 paths.add(libFile.getAbsolutePath());
@@ -694,6 +726,21 @@ public class MinecraftInstaller {
             }
         }
         return paths;
+    }
+
+    public String getLibraryClasspathPath(VersionData.Library lib) {
+        if (lib == null) return null;
+        if (lib.downloads != null && lib.downloads.artifact != null) {
+            return lib.downloads.artifact.path;
+        }
+        if (lib.downloads != null && lib.downloads.classifiers != null) return null;
+        if (lib.name == null || lib.name.isEmpty()) return null;
+        try {
+            return convertMavenToPath(lib.name);
+        } catch (RuntimeException error) {
+            LogService.warn("[MinecraftInstaller] Не удалось разобрать координаты библиотеки: " + lib.name);
+            return null;
+        }
     }
 
     public List<String> getClasspath(VersionData data, String version) {
@@ -735,16 +782,43 @@ public class MinecraftInstaller {
     }
 
     public boolean isLibraryAllowed(VersionData.Library lib) {
+        if (lib == null) return false;
         if (lib.rules == null) return true;
         boolean allowed = false;
         for (VersionData.Rule r : lib.rules) {
-            if (r.os == null) {
-                allowed = r.action.equals("allow");
-            } else if (r.os.name.equals(osFamily)) {
-                allowed = r.action.equals("allow");
-            }
+            if (r == null || !matchesRule(r)) continue;
+            allowed = "allow".equalsIgnoreCase(r.action);
         }
         return allowed;
+    }
+
+    private boolean matchesRule(VersionData.Rule rule) {
+        if (rule.os != null) {
+            if (rule.os.name != null && !rule.os.name.equalsIgnoreCase(osFamily)) return false;
+            if (rule.os.arch != null && !matchesArchitecture(rule.os.arch)) return false;
+        }
+        if (rule.features != null) {
+            for (Map.Entry<String, Boolean> feature : rule.features.entrySet()) {
+                // Installer features are not enabled in this launcher.
+                if (Boolean.TRUE.equals(feature.getValue())) return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean matchesArchitecture(String expression) {
+        String arch = System.getProperty("os.arch", "");
+        String normalized = arch.toLowerCase(Locale.ROOT);
+        try {
+            return Pattern.matches(expression, arch)
+                    || Pattern.matches(expression, normalized)
+                    || (normalized.equals("amd64") && Pattern.matches(expression, "x86_64"))
+                    || (normalized.equals("x86_64") && Pattern.matches(expression, "amd64"))
+                    || ((normalized.equals("arm64") || normalized.equals("aarch64"))
+                    && (Pattern.matches(expression, "arm64") || Pattern.matches(expression, "aarch64")));
+        } catch (RuntimeException ignored) {
+            return expression.equalsIgnoreCase(arch);
+        }
     }
 
     private boolean needsUpdate(File f, String sha1) {
@@ -800,5 +874,129 @@ public class MinecraftInstaller {
             if (message != null && (message.matches("(?s).*HTTP (429|5\\d\\d).*"))) return true;
         }
         return false;
+    }
+
+    public static class AssetLayout {
+        public final boolean mapToResources;
+        public final boolean virtual;
+
+        public AssetLayout(boolean mapToResources, boolean virtual) {
+            this.mapToResources = mapToResources;
+            this.virtual = virtual;
+        }
+    }
+
+    public AssetLayout readAssetLayout(String assetIndexId) {
+        if (assetIndexId == null || assetIndexId.isEmpty()) return new AssetLayout(false, false);
+        File indexFile = new File(workDir, "assets" + File.separator + "indexes" + File.separator + assetIndexId + ".json");
+        if (!indexFile.isFile()) return new AssetLayout(false, false);
+        try (Reader reader = new FileReader(indexFile)) {
+            JsonObject root = gson.fromJson(reader, JsonObject.class);
+            if (root == null) return new AssetLayout(false, false);
+            boolean mapToResources = root.has("map_to_resources") && root.get("map_to_resources").isJsonPrimitive()
+                    && root.get("map_to_resources").getAsBoolean();
+            boolean virtual = root.has("virtual") && root.get("virtual").isJsonPrimitive()
+                    && root.get("virtual").getAsBoolean();
+            return new AssetLayout(mapToResources, virtual);
+        } catch (Exception error) {
+            LogService.warn("[MinecraftInstaller] Не удалось прочитать asset index '" + assetIndexId + "': " + error.getMessage());
+            return new AssetLayout(false, false);
+        }
+    }
+
+    public void syncMappedResources(String assetIndexId, File gameDirectory) throws IOException {
+        if (assetIndexId == null || assetIndexId.isEmpty() || gameDirectory == null) return;
+        File indexFile = new File(workDir, "assets" + File.separator + "indexes" + File.separator + assetIndexId + ".json");
+        if (!indexFile.isFile()) return;
+        JsonObject root;
+        try (Reader reader = new FileReader(indexFile)) {
+            root = gson.fromJson(reader, JsonObject.class);
+        }
+        if (root == null || !root.has("objects") || !root.get("objects").isJsonObject()) return;
+
+        File resourcesDirectory = new File(gameDirectory, "resources");
+        for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject("objects").entrySet()) {
+            String assetName = entry.getKey();
+            JsonElement objectElement = entry.getValue();
+            if (!objectElement.isJsonObject()) continue;
+            JsonObject object = objectElement.getAsJsonObject();
+            if (!object.has("hash") || !object.get("hash").isJsonPrimitive()) continue;
+
+            String hash = object.get("hash").getAsString();
+            if (hash.length() < 2) continue;
+            File objectFile = new File(workDir, "assets" + File.separator + "objects" + File.separator
+                    + hash.substring(0, 2) + File.separator + hash);
+            if (!objectFile.isFile()) continue;
+
+            long expectedSize = object.has("size") && object.get("size").isJsonPrimitive()
+                    ? object.get("size").getAsLong() : objectFile.length();
+            File targetFile = new File(resourcesDirectory, assetName);
+            if (targetFile.isFile() && targetFile.length() == expectedSize) continue;
+            File targetParent = targetFile.getParentFile();
+            if (targetParent != null) targetParent.mkdirs();
+            Files.copy(objectFile.toPath(), targetFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    public void syncVirtualAssets(String assetIndexId) throws IOException {
+        if (assetIndexId == null || assetIndexId.isEmpty()) return;
+        File indexFile = new File(workDir, "assets" + File.separator + "indexes" + File.separator + assetIndexId + ".json");
+        if (!indexFile.isFile()) return;
+        JsonObject root;
+        try (Reader reader = new FileReader(indexFile)) {
+            root = gson.fromJson(reader, JsonObject.class);
+        }
+        if (root == null || !root.has("objects") || !root.get("objects").isJsonObject()) return;
+
+        File virtualDirectory = new File(workDir, "assets" + File.separator + "virtual" + File.separator + assetIndexId);
+        for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject("objects").entrySet()) {
+            String assetName = entry.getKey();
+            JsonElement objectElement = entry.getValue();
+            if (!objectElement.isJsonObject()) continue;
+            JsonObject object = objectElement.getAsJsonObject();
+            if (!object.has("hash") || !object.get("hash").isJsonPrimitive()) continue;
+
+            String hash = object.get("hash").getAsString();
+            if (hash.length() < 2) continue;
+            File objectFile = new File(workDir, "assets" + File.separator + "objects" + File.separator
+                    + hash.substring(0, 2) + File.separator + hash);
+            if (!objectFile.isFile()) continue;
+
+            long expectedSize = object.has("size") && object.get("size").isJsonPrimitive()
+                    ? object.get("size").getAsLong() : objectFile.length();
+            File targetFile = new File(virtualDirectory, assetName);
+            if (targetFile.isFile() && targetFile.length() == expectedSize) continue;
+            File targetParent = targetFile.getParentFile();
+            if (targetParent != null) targetParent.mkdirs();
+            Files.copy(objectFile.toPath(), targetFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private void syncMappedResourcesForInstances() {
+        File instancesDir = new File(workDir, "instances");
+        File[] instanceDirectories = instancesDir.isDirectory() ? instancesDir.listFiles(File::isDirectory) : null;
+        if (instanceDirectories == null) return;
+
+        for (File instanceDirectory : instanceDirectories) {
+            File instanceConfig = new File(instanceDirectory, "instance.json");
+            if (!instanceConfig.isFile()) continue;
+            try (Reader reader = new FileReader(instanceConfig)) {
+                JsonObject config = gson.fromJson(reader, JsonObject.class);
+                if (config == null || !config.has("version") || !config.get("version").isJsonPrimitive()) continue;
+                String version = config.get("version").getAsString();
+                File versionJson = new File(workDir, "versions" + File.separator + version + File.separator + version + ".json");
+                if (!versionJson.isFile()) continue;
+
+                try (Reader versionReader = new FileReader(versionJson)) {
+                    VersionData versionData = gson.fromJson(versionReader, VersionData.class);
+                    if (versionData == null || versionData.assetIndex == null || versionData.assetIndex.id == null) continue;
+                    AssetLayout layout = readAssetLayout(versionData.assetIndex.id);
+                    if (layout.mapToResources) syncMappedResources(versionData.assetIndex.id, instanceDirectory);
+                }
+            } catch (Exception error) {
+                LogService.warn("[MinecraftInstaller] Не удалось сопоставить assets для инстанса "
+                        + instanceDirectory.getName() + ": " + error.getMessage());
+            }
+        }
     }
 }
