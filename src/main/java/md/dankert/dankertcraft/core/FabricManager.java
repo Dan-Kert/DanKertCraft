@@ -4,7 +4,9 @@ import com.google.gson.Gson;
 import md.dankert.dankertcraft.utils.LogService;
 import com.google.gson.JsonArray;
 import md.dankert.dankertcraft.utils.NetworkService;
+import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 
 public class FabricManager {
     private final String workDir;
@@ -12,6 +14,11 @@ public class FabricManager {
 
     public FabricManager(String workDir) {
         this.workDir = workDir;
+    }
+
+    public File getCachedProfilePath(String mcVersion) {
+        return new File(workDir, "versions" + File.separator + mcVersion + File.separator
+                + mcVersion + "-fabric.json");
     }
 
     /**
@@ -61,6 +68,10 @@ public class FabricManager {
 
         String profileJson = NetworkService.downloadToString(profileUrl);
         VersionData fabricData = gson.fromJson(profileJson, VersionData.class);
+        File cachedProfile = getCachedProfilePath(mcVersion);
+        File parent = cachedProfile.getParentFile();
+        if (parent != null) Files.createDirectories(parent.toPath());
+        Files.writeString(cachedProfile.toPath(), profileJson);
 
         // 3. Скачиваем библиотеки Fabric (интермедиар, лоадер и т.д.)
         LogService.info("[Fabric] Скачивание библиотек Fabric...");

@@ -52,7 +52,7 @@ public class InstanceView extends VBox {
         return LanguageStrings.get(key);
     }
 
-    public InstanceView(String instanceName, Consumer<String> onLaunch, Runnable onRefreshNeeded, BooleanProperty runningProp, Consumer<String> onStop) {
+    public InstanceView(String instanceName, Consumer<String> onLaunch, Runnable onRefreshNeeded, BooleanProperty runningProp, BooleanProperty launchingProp, Consumer<String> onStop) {
         this.instanceName = instanceName;
         this.onRefreshNeeded = onRefreshNeeded;
         loadConfig();
@@ -212,6 +212,7 @@ public class InstanceView extends VBox {
         actions.setAlignment(Pos.CENTER_LEFT);
 
         Button playBtn = createActionButton(IconProvider.extractText(t("button.play")), true, "play-btn");
+        if (launchingProp != null) playBtn.disableProperty().bind(launchingProp);
         if (IconProvider.hasIconPrefix(t("button.play"))) {
             playBtn.setGraphic(IconProvider.getIconByName(IconProvider.extractIconName(t("button.play")), 16));
             playBtn.getStyleClass().add("icon-" + IconProvider.extractIconName(t("button.play")));

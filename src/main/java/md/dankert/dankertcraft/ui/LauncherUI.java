@@ -49,6 +49,8 @@ public class LauncherUI extends Application {
     private final Map<String, Process> runningProcesses = new ConcurrentHashMap<>();
     // Флаги состояния для binding в UI: имя -> BooleanProperty
     private final Map<String, BooleanProperty> runningProps = new ConcurrentHashMap<>();
+    private final Map<String, BooleanProperty> launchingProps = new ConcurrentHashMap<>();
+    private final java.util.Set<String> launchesInProgress = ConcurrentHashMap.newKeySet();
 
     @Override
     public void start(Stage primaryStage) {
@@ -197,16 +199,24 @@ public class LauncherUI extends Application {
     }
 
     private void startLaunchThread(String instanceName) {
+        Process existingProcess = runningProcesses.get(instanceName);
+        if (existingProcess != null && existingProcess.isAlive()) return;
+        if (!launchesInProgress.add(instanceName)) return;
+
         if (!InstanceConfigHelper.isInstalled(workDir, instanceName)) {
+            launchesInProgress.remove(instanceName);
             Platform.runLater(() -> new Alert(Alert.AlertType.WARNING,
                     "Сборка не установлена до конца, установите её заново").show());
             return;
         }
+        BooleanProperty launchingProp = launchingProps.computeIfAbsent(instanceName, k -> new SimpleBooleanProperty(false));
+        Platform.runLater(() -> launchingProp.set(true));
 
         // Создаем таск для запуска, чтобы StatusBar его видел
         DownloadTask launchTask = new DownloadTask("dummy_url", new File(workDir, "temp")) {
             @Override
             protected Void call() throws Exception {
+                Process gameProcess = null;
                 try {
                     updateMessage("Подготовка к запуску...| | ");
                     
@@ -237,10 +247,12 @@ public class LauncherUI extends Application {
                     GameLauncher launcher = new GameLauncher(workDir);
 
                     // ИСПРАВЛЕНИЕ: Передаем 'this' как ProgressListener
-                    Process gameProcess = launcher.launch(instanceName, launchRam, currentUsername, this);
+                    final Process launchedProcess = launcher.launch(instanceName, launchRam, currentUsername, this);
+                    gameProcess = launchedProcess;
 
                     // Регистрируем процесс и отмечаем состояние "запущено" для UI
-                    runningProcesses.put(instanceName, gameProcess);
+                    runningProcesses.put(instanceName, launchedProcess);
+                    Platform.runLater(() -> launchingProp.set(false));
                     BooleanProperty prop = runningProps.get(instanceName);
                     if (prop != null) {
                         Platform.runLater(() -> prop.set(true));
@@ -250,7 +262,7 @@ public class LauncherUI extends Application {
                         boolean showLog = md.dankert.dankertcraft.config.ConfigManager.getInstance().getBooleanSetting("show_log_window", false);
                         if (showLog) {
                             LogWindow crashMonitor = new LogWindow(instanceName);
-                            crashMonitor.monitor(gameProcess);
+                            crashMonitor.monitor(launchedProcess);
                         }
 
                         // Скрывать окно при запуске игры — только если включена настройка
@@ -266,7 +278,17 @@ public class LauncherUI extends Application {
                     });
 
                     // Ожидаем завершения игры в отдельном потоке (НЕ в UI)
-                    int exitCode = gameProcess.waitFor();
+                    int exitCode;
+                    boolean interruptedWhileWaiting = false;
+                    while (true) {
+                        try {
+                            exitCode = launchedProcess.waitFor();
+                            break;
+                        } catch (InterruptedException interrupted) {
+                            interruptedWhileWaiting = true;
+                        }
+                    }
+                    if (interruptedWhileWaiting) Thread.currentThread().interrupt();
 
                     // Снимаем флаг запущенной сборки
                     runningProcesses.remove(instanceName);
@@ -277,11 +299,12 @@ public class LauncherUI extends Application {
                     LogService.info("[UI] Игра завершила работу с кодом: " + exitCode);
 
                     // Показываем launcher после завершения игры
+                    final int completedExitCode = exitCode;
                     Platform.runLater(() -> {
                         primaryStage.show();
-                        if (exitCode != 0) {
+                        if (completedExitCode != 0) {
                             new Alert(Alert.AlertType.WARNING, 
-                                "⚠️ Игра закрылась с кодом: " + exitCode + "\n\nПроверьте логи для деталей.").show();
+                                "⚠️ Игра закрылась с кодом: " + completedExitCode + "\n\nПроверьте логи для деталей.").show();
                         }
                         downloadStatusBar.hideBar();
                         LogService.info("[UI] Окно launcher показано снова");
@@ -293,13 +316,29 @@ public class LauncherUI extends Application {
                         new Alert(Alert.AlertType.ERROR, "❌ Ошибка запуска: " + ex.getMessage()).show();
                         downloadStatusBar.hideBar();
                     });
-                    // очистим флаг в случае ошибки
+                    // Сбрасываем состояние запущенной сборки при ошибке.
                     runningProcesses.remove(instanceName);
                     BooleanProperty propErr = runningProps.get(instanceName);
                     if (propErr != null) {
                         Platform.runLater(() -> propErr.set(false));
                     }
                     throw ex;
+                } finally {
+                    if (gameProcess != null && gameProcess.isAlive()) {
+                        boolean interruptedWhileWaiting = false;
+                        while (gameProcess.isAlive()) {
+                            try {
+                                gameProcess.waitFor();
+                            } catch (InterruptedException interrupted) {
+                                interruptedWhileWaiting = true;
+                            }
+                        }
+                        if (interruptedWhileWaiting) Thread.currentThread().interrupt();
+                    }
+                    launchesInProgress.remove(instanceName);
+                    Platform.runLater(() -> {
+                        if (launchingProp.get()) launchingProp.set(false);
+                    });
                 }
                 return null;
             }
@@ -307,7 +346,13 @@ public class LauncherUI extends Application {
 
         // Запускаем отображение в статус-баре
         downloadStatusBar.start("Запуск " + instanceName, launchTask);
-        new Thread(launchTask).start();
+        try {
+            new Thread(launchTask).start();
+        } catch (RuntimeException startError) {
+            launchesInProgress.remove(instanceName);
+            Platform.runLater(() -> launchingProp.set(false));
+            throw startError;
+        }
     }
 
     // Останавливает запущенный процесс игры для указанной сборки (если найден)
@@ -439,7 +484,8 @@ public class LauncherUI extends Application {
         Platform.runLater(() -> {
             contentArea.getChildren().clear();
             BooleanProperty prop = runningProps.computeIfAbsent(instanceName, k -> new SimpleBooleanProperty(false));
-            InstanceView view = new InstanceView(instanceName, this::startLaunchThread, this::showHomeContent, prop, this::stopInstance);
+            BooleanProperty launching = launchingProps.computeIfAbsent(instanceName, k -> new SimpleBooleanProperty(false));
+            InstanceView view = new InstanceView(instanceName, this::startLaunchThread, this::showHomeContent, prop, launching, this::stopInstance);
             contentArea.getChildren().add(view);
         });
     }
