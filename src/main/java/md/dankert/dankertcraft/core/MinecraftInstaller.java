@@ -529,23 +529,27 @@ public class MinecraftInstaller {
 
     // --- JAVA RUNTIME MANAGEMENT ---
 
-    public String setupJavaRuntime(String mcVersion, ProgressListener listener) {
+    public String setupJavaRuntime(String mcVersion, ProgressListener listener) throws IOException {
         int requiredVer = getRequiredJavaVersion(mcVersion);
         LogService.info("[MinecraftInstaller] 🔍 Требуется Java " + requiredVer + " для Minecraft " + mcVersion);
-        
+
         try {
             JavaService javaService = new JavaService(workDir);
             return javaService.installJavaRuntime(requiredVer);
         } catch (Exception e) {
             LogService.error("[MinecraftInstaller] ❌ Ошибка при установке Java: " + e.getMessage(), e);
-            LogService.warn("[MinecraftInstaller] ⚠️  Пытаемся использовать системную Java...");
-            return "java";
+            throw new IOException("Не удалось установить Java " + requiredVer + ": " + e.getMessage(), e);
         }
     }
 
-    public String setupJavaRuntime(String mcVersion, String javaVersion, ProgressListener listener) {
+    public String setupJavaRuntime(String mcVersion, String javaVersion, ProgressListener listener) throws IOException {
         if (javaVersion == null || javaVersion.isEmpty() || javaVersion.equalsIgnoreCase("Auto")) {
             return setupJavaRuntime(mcVersion, listener);
+        }
+
+        if (javaVersion.equalsIgnoreCase("System")) {
+            LogService.info("[MinecraftInstaller] 🔧 Используется системная Java по явному выбору пользователя");
+            return "java";
         }
 
         try {
@@ -558,13 +562,12 @@ public class MinecraftInstaller {
             JavaService javaService = new JavaService(workDir);
             return javaService.installJavaRuntime(version);
         } catch (NumberFormatException nfe) {
-            LogService.error("[MinecraftInstaller] ❌ Неверный формат javaVersion: '" + javaVersion + "'", nfe);
-            LogService.warn("[MinecraftInstaller] ⚠️  Пытаемся использовать системную Java...");
-            return "java";
+            throw new IOException("Неверный формат выбранной Java: '" + javaVersion + "'", nfe);
         } catch (Exception e) {
-            LogService.error("[MinecraftInstaller] ❌ Ошибка при установке Java: " + e.getMessage(), e);
-            LogService.warn("[MinecraftInstaller] ⚠️  Пытаемся использовать системную Java...");
-            return "java";
+            String digits = javaVersion.replaceAll("[^0-9]", "");
+            int version = digits.isEmpty() ? getRequiredJavaVersion(mcVersion) : Integer.parseInt(digits);
+            LogService.error("[MinecraftInstaller] ❌ Ошибка при установке Java " + version + ": " + e.getMessage(), e);
+            throw new IOException("Не удалось установить Java " + version + ": " + e.getMessage(), e);
         }
     }
 

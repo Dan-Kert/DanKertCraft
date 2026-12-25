@@ -45,37 +45,39 @@ public class VanillaManager {
         return data;
     }
 
-    public String setupJavaRuntime(String mcVersion, ProgressListener listener) {
+    public String setupJavaRuntime(String mcVersion, ProgressListener listener) throws IOException {
         int requiredVer = getRequiredJavaVersion(mcVersion);
         LogService.info("[VanillaManager] 🔍 Требуется Java " + requiredVer + " для Minecraft " + mcVersion);
-        
+
         try {
             JavaService javaService = new JavaService(workDir);
             return javaService.installJavaRuntime(requiredVer);
         } catch (Exception e) {
             LogService.error("[VanillaManager] ❌ Ошибка при установке Java: " + e.getMessage(), e);
-            LogService.warn("[VanillaManager] ⚠️  Пытаемся использовать системную Java...");
-            return "java";
+            throw new IOException("Не удалось установить Java " + requiredVer + ": " + e.getMessage(), e);
         }
     }
-    
+
     /**
      * Настраивает Java с явным указанием версии (напр. "Java 17", "Java 21")
      */
-    public String setupJavaRuntime(String mcVersion, String explicitJavaVersion, ProgressListener listener) {
+    public String setupJavaRuntime(String mcVersion, String explicitJavaVersion, ProgressListener listener) throws IOException {
+        if (explicitJavaVersion != null && explicitJavaVersion.equalsIgnoreCase("System")) {
+            LogService.info("[VanillaManager] 🔧 Используется системная Java по явному выбору пользователя");
+            return "java";
+        }
         int requiredVer = parseJavaVersion(explicitJavaVersion);
         LogService.info("[VanillaManager] 🔧 Используем явно указанную Java версию: " + requiredVer);
-        
+
         try {
             JavaService javaService = new JavaService(workDir);
             return javaService.installJavaRuntime(requiredVer);
         } catch (Exception e) {
             LogService.error("[VanillaManager] ❌ Ошибка при установке Java " + requiredVer + ": " + e.getMessage(), e);
-            LogService.warn("[VanillaManager] ⚠️  Пытаемся использовать системную Java...");
-            return "java";
+            throw new IOException("Не удалось установить Java " + requiredVer + ": " + e.getMessage(), e);
         }
     }
-    
+
     /**
      * Парсит строку вроде "Java 17" в номер версии
      */

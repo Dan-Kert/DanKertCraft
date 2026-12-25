@@ -1,5 +1,8 @@
 package md.dankert.dankertcraft.core;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import md.dankert.dankertcraft.utils.SystemContext;
 import md.dankert.dankertcraft.utils.LanguageStrings;
 import md.dankert.dankertcraft.utils.LogService;
@@ -15,12 +18,18 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipEntry;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * JavaService — объединяет JavaRuntimeManager, CrossPlatformJavaInstaller и FallbackJavaResolver.
  * Публичный API: resolveJavaRuntime(minecraftVersion) возвращает путь к java бинарнику.
  */
 public class JavaService {
+    private static final ConcurrentHashMap<Integer, ReentrantLock> INSTALL_LOCKS = new ConcurrentHashMap<>();
+    private static final ReentrantLock INSTALL_SERIAL_LOCK = new ReentrantLock();
+
     private final String workDir;
 
     public JavaService(String workDir) {
@@ -30,32 +39,7 @@ public class JavaService {
     public String resolveJavaRuntime(String minecraftVersion, ProgressListener listener) throws IOException {
         int required = determineRequiredJavaVersion(minecraftVersion);
         LogService.info("[JavaService] Требуется Java " + required + " для Minecraft " + minecraftVersion);
-
-        File runtimeDir = new File(workDir, "runtime" + File.separator + "java" + required);
-        File javaBin = new File(new File(runtimeDir, "bin"), SystemContext.getJavaExecutableName());
-
-        if (javaBin.exists() && javaBin.canExecute()) {
-            LogService.info("[JavaService] Java уже установлена: " + javaBin.getAbsolutePath());
-            return javaBin.getAbsolutePath();
-        }
-
-        // Попытка загрузки и установки
-        try {
-            installJava(required, runtimeDir, listener);
-            // после установки ищем бинарник независимо от структуры
-            File found = findExecutableRecursively(runtimeDir, SystemContext.getJavaExecutableName());
-            if (found != null) {
-                LogService.info("[JavaService] Бинарник найден в: " + found.getAbsolutePath());
-                return found.getAbsolutePath();
-            }
-            if (javaBin.exists() && javaBin.canExecute()) return javaBin.getAbsolutePath();
-        } catch (Exception e) {
-            LogService.warn("[JavaService] Ошибка установки Java: " + e.getMessage());
-        }
-
-        // Fallback: используем системную java
-        LogService.warn("[JavaService] Используем системную Java (fallback)");
-        return "java";
+        return installJavaRuntime(required);
     }
 
     public int determineRequiredJavaVersion(String minecraftVersion) {
@@ -74,76 +58,368 @@ public class JavaService {
     }
 
     public String installJavaRuntime(int version) throws IOException {
-        File targetDir = new File(workDir, "runtime" + File.separator + "java" + version);
-        File javaBin = new File(new File(targetDir, "bin"), SystemContext.getJavaExecutableName());
-        
-        // Проверяем, существует ли уже установленная Java
-        if (javaBin.exists() && javaBin.canExecute()) {
-            LogService.info("[JavaService] Java " + version + " уже установлена в " + javaBin.getAbsolutePath());
+        ReentrantLock lock = INSTALL_LOCKS.computeIfAbsent(version, ignored -> new ReentrantLock());
+        lock.lock();
+        INSTALL_SERIAL_LOCK.lock();
+        try {
+            File runtimeDir = new File(workDir, "runtime");
+            Files.createDirectories(runtimeDir.toPath());
+            File targetDir = new File(runtimeDir, "java" + version);
+            File javaBin = new File(new File(targetDir, "bin"), SystemContext.getJavaExecutableName());
+            File marker = new File(targetDir, ".installed-ok");
+
+            if (javaBin.isFile() && javaBin.canExecute()) {
+                try {
+                    verifyJava(javaBin, version);
+                    if (!marker.isFile()) {
+                        Files.write(marker.toPath(), new byte[0]);
+                        LogService.info("[JavaService] Восстановлен маркер установленной Java " + version);
+                    } else {
+                        LogService.info("[JavaService] Java " + version + " уже установлена: " + javaBin.getAbsolutePath());
+                    }
+                    return javaBin.getAbsolutePath();
+                } catch (IOException invalid) {
+                    Files.deleteIfExists(marker.toPath());
+                    LogService.warn("[JavaService] Java " + version + " не прошла проверку: " + invalid.getMessage());
+                }
+            }
+
+            installJavaLocked(version, targetDir, null);
+            if (!javaBin.isFile() || !javaBin.canExecute()) {
+                throw new IOException("Не найден исполняемый Java-бинарник в " + javaBin.getAbsolutePath());
+            }
+            if (!new File(targetDir, ".installed-ok").isFile()) {
+                throw new IOException("Маркер установки Java " + version + " не создан");
+            }
             return javaBin.getAbsolutePath();
+        } finally {
+            INSTALL_SERIAL_LOCK.unlock();
+            lock.unlock();
         }
-        
-        // Если нет, устанавливаем её
-        LogService.info("[JavaService] Устанавливаем Java " + version + "...");
-        installJava(version, targetDir, null);
-        return javaBin.getAbsolutePath();
     }
 
-    private void installJava(int version, File targetDir, ProgressListener listener) throws IOException {
-        targetDir.mkdirs();
-        String url = constructJavaDownloadUrl(version);
-        // создаём временный файл рядом, чтобы при распаковке не было проблем с правами
-        boolean isZip = url.toLowerCase().endsWith(".zip");
-        String suffix = isZip ? ".zip" : ".tar.gz";
-        File tmpFile = File.createTempFile("java" + version + "-", suffix, targetDir.getParentFile());
-
+    private void installJavaLocked(int version, File targetDir, ProgressListener listener) throws IOException {
+        File runtimeDir = targetDir.getParentFile();
+        File tempDir = new File(runtimeDir, ".tmp-java" + version);
+        List<String> sourceErrors = new ArrayList<>();
         try {
-            LogService.info("[JavaService] Скачивание Java " + version + " из " + url + " -> " + tmpFile.getName());
-            NetworkService.downloadFile(url, tmpFile.getAbsolutePath(), (downloaded, total) -> {
-                if (listener != null && total > 0) {
-                    int pct = (int) ((downloaded * 100) / total);
-                    listener.onProgress(LanguageStrings.get("progress.java.download") + " " + version + "... " + pct + "%", pct, 100, downloaded);
-                }
-            });
+            cleanupTempArtifacts(runtimeDir);
+            checkInstallCancelled();
+            List<JavaArchiveSource> sources = getJavaArchiveSources(version, sourceErrors);
+            for (JavaArchiveSource source : sources) {
+                File tmpFile = new File(runtimeDir, "java_temp" + version + source.extension);
+                try {
+                    checkInstallCancelled();
+                    Files.deleteIfExists(tmpFile.toPath());
+                    SystemContext.deleteDirectory(tempDir);
+                    if (tempDir.exists()) throw new IOException("Не удалось очистить " + tempDir.getAbsolutePath());
+                    Files.createDirectories(tempDir.toPath());
+                    LogService.info("[JavaService] Скачивание Java " + version + " из " + source.name);
+                    NetworkService.downloadFile(source.downloadUrl, tmpFile.getAbsolutePath(),
+                            source.sha256, "SHA-256", (downloaded, total) -> {
+                        if (listener != null && total > 0) {
+                            int pct = (int) ((downloaded * 100) / total);
+                            listener.onProgress(LanguageStrings.get("progress.java.download") + " " + version + "... " + pct + "%", pct, 100, downloaded);
+                        }
+                    });
+                    checkInstallCancelled();
 
-            // Определяем формат архива по расширению URL или имени файла (переменная вычислена выше)
-            // сначала всегда скачиваем (может потребоваться), а потом делаем умный unpack
-            if (isZip) {
-                LogService.info("[JavaService] Распаковка ZIP архива...");
-                safeUnzip(tmpFile, targetDir);
-            } else {
-                // tar.gz или tgz
-                LogService.info("[JavaService] Распаковка tar.gz архива...");
-                safeUntarGz(tmpFile, targetDir);
-            }
-
-            // Иногда архив содержит один корневой каталог (jdk-17.0.2/ и т.п.).
-            // Чтобы избавить остальные части кода от сложностей, переместим файлы вверх
-            stripSingleTopLevelFolder(targetDir);
-        } finally {
-            if (tmpFile.exists() && !tmpFile.delete()) {
-                LogService.warn("[JavaService] Не удалось удалить временный файл: " + tmpFile.getAbsolutePath());
-            }
-        }
-
-        // Устанавливаем права на выполнение для Java (важно для Linux/macOS)
-        try {
-            File binDir = new File(targetDir, "bin");
-            if (binDir.exists()) {
-                File[] binFiles = binDir.listFiles();
-                if (binFiles != null) {
-                    for (File BFile : binFiles) {
-                        SystemContext.makeExecutable(BFile);
+                    if (source.extension.equals(".zip")) {
+                        safeUnzip(tmpFile, tempDir);
+                    } else {
+                        safeUntarGz(tmpFile, tempDir);
                     }
-                    LogService.info("[JavaService] Права на выполнение установлены для " + binFiles.length + " файлов в bin/");
+                    checkInstallCancelled();
+                    stripSingleTopLevelFolder(tempDir);
+                    makeJavaExecutable(tempDir);
+
+                    File javaBin = new File(new File(tempDir, "bin"), SystemContext.getJavaExecutableName());
+                    verifyJava(javaBin, version);
+                    checkInstallCancelled();
+
+                    SystemContext.deleteDirectory(targetDir);
+                    if (targetDir.exists()) throw new IOException("Не удалось заменить старую Java " + targetDir.getAbsolutePath());
+                    Files.move(tempDir.toPath(), targetDir.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                    Files.write(new File(targetDir, ".installed-ok").toPath(), new byte[0]);
+                    LogService.info("[JavaService] Java " + version + " установлена из " + source.name);
+                    return;
+                } catch (IOException | RuntimeException sourceError) {
+                    String message = source.name + ": " + oneLine(sourceError.getMessage());
+                    sourceErrors.add(message);
+                    LogService.warn("[JavaService] Источник Java " + version + " не сработал: " + message);
+                    Files.deleteIfExists(tmpFile.toPath());
+                    SystemContext.deleteDirectory(tempDir);
+                    if (Thread.currentThread().isInterrupted()) {
+                        throw new IOException("Установка Java отменена", sourceError);
+                    }
                 }
             }
+            throw new IOException("Не удалось скачать Java " + version + ": "
+                    + (sourceErrors.isEmpty() ? "не найдено источников с контрольной суммой"
+                    : String.join("; ", sourceErrors)));
+        } catch (IOException | RuntimeException error) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new IOException("Установка Java отменена", error);
+            }
+            throw error instanceof IOException ? (IOException) error
+                    : new IOException("Ошибка установки Java " + version + ": " + error.getMessage(), error);
+        } finally {
+            cleanupTempArtifacts(runtimeDir);
+        }
+    }
+
+    private void cleanupTempArtifacts(File runtimeDir) throws IOException {
+        File[] files = runtimeDir.listFiles();
+        if (files == null) return;
+        for (File file : files) {
+            String name = file.getName();
+            if (name.startsWith(".tmp-java")) {
+                SystemContext.deleteDirectory(file);
+                if (file.exists()) throw new IOException("Не удалось удалить временный каталог " + file.getAbsolutePath());
+            } else if (name.startsWith("java_temp")) {
+                if (file.isDirectory()) SystemContext.deleteDirectory(file);
+                else Files.deleteIfExists(file.toPath());
+                if (file.exists()) throw new IOException("Не удалось удалить временный файл " + file.getAbsolutePath());
+            }
+        }
+    }
+
+    private void checkInstallCancelled() throws IOException {
+        if (Thread.currentThread().isInterrupted()) throw new IOException("Установка Java отменена");
+    }
+
+    private static String oneLine(String message) {
+        return message == null ? "неизвестная ошибка" : message.replaceAll("[\\r\\n]+", " ").trim();
+    }
+
+    private static final class JavaArchiveSource {
+        private final String name;
+        private final String downloadUrl;
+        private final String sha256;
+        private final String extension;
+
+        private JavaArchiveSource(String name, String downloadUrl, String sha256, String extension) {
+            this.name = name;
+            this.downloadUrl = downloadUrl;
+            this.sha256 = sha256;
+            this.extension = extension;
+        }
+    }
+
+    private List<JavaArchiveSource> getJavaArchiveSources(int version, List<String> errors) {
+        List<JavaArchiveSource> sources = new ArrayList<>();
+        try {
+            sources.addAll(getAzulSources(version));
         } catch (Exception e) {
-            LogService.warn("[JavaService] Ошибка установки прав: " + e.getMessage());
+            errors.add("Azul Zulu: " + oneLine(e.getMessage()));
+        }
+        if (version == 11 || version == 17 || version >= 21) {
+            try {
+                sources.add(getMicrosoftSource(version));
+            } catch (Exception e) {
+                errors.add("Microsoft OpenJDK: " + oneLine(e.getMessage()));
+            }
+        }
+        try {
+            sources.addAll(getTemurinSources(version));
+        } catch (Exception e) {
+            errors.add("Adoptium/Temurin: " + oneLine(e.getMessage()));
+        }
+        return sources;
+    }
+
+    private List<JavaArchiveSource> getAzulSources(int version) throws IOException {
+        String os = SystemContext.isWindows() ? "windows" : SystemContext.isMac() ? "macos" : "linux";
+        String arch = SystemContext.isARM64() ? "aarch64" : "x64";
+        String extension = SystemContext.isWindows() ? ".zip" : ".tar.gz";
+        String archiveType = SystemContext.isWindows() ? "zip" : "tar.gz";
+        String url = "https://api.azul.com/metadata/v1/zulu/packages/?java_version=" + version
+                + "&os=" + os + "&arch=" + arch + "&archive_type=" + archiveType
+                + "&java_package_type=jre&latest=true&release_status=ga&availability_types=CA"
+                + "&page=1&page_size=50&include_fields=sha256_hash";
+        JsonArray packages = JsonParser.parseString(NetworkService.downloadToString(url)).getAsJsonArray();
+        List<JavaArchiveSource> sources = new ArrayList<>();
+        for (int i = 0; i < packages.size(); i++) {
+            JsonObject item = packages.get(i).getAsJsonObject();
+            String name = getJsonString(item, "name");
+            String downloadUrl = getJsonString(item, "download_url");
+            String sha256 = getJsonString(item, "sha256_hash");
+            if (name == null || downloadUrl == null || sha256 == null
+                    || !sha256.matches("(?i)[0-9a-f]{64}")
+                    || name.contains("-crac-") || name.contains("_musl_") || name.contains("-fx-")) {
+                continue;
+            }
+            sources.add(new JavaArchiveSource("Azul Zulu " + name, downloadUrl, sha256, extension));
+        }
+        if (sources.isEmpty()) throw new IOException("метаданные не содержат подходящий пакет JRE с SHA-256");
+        return sources;
+    }
+
+    private JavaArchiveSource getMicrosoftSource(int version) throws IOException {
+        String os = SystemContext.isWindows() ? "windows" : SystemContext.isMac() ? "macos" : "linux";
+        String arch = SystemContext.isARM64() ? "aarch64" : "x64";
+        String extension = SystemContext.isWindows() ? ".zip" : ".tar.gz";
+        String archiveUrl = "https://aka.ms/download-jdk/microsoft-jdk-" + version + "-" + os + "-" + arch + extension;
+        String checksumText = NetworkService.downloadToString(archiveUrl + ".sha256sum.txt");
+        String sha256 = parseSha256(checksumText);
+        if (sha256 == null) throw new IOException("sidecar не содержит корректную SHA-256 сумму");
+        return new JavaArchiveSource("Microsoft OpenJDK " + version, archiveUrl, sha256, extension);
+    }
+
+    private List<JavaArchiveSource> getTemurinSources(int version) throws IOException {
+        String os = SystemContext.isWindows() ? "windows" : SystemContext.isMac() ? "mac" : "linux";
+        String arch = SystemContext.isARM64() ? "aarch64" : "x64";
+        String extension = SystemContext.isWindows() ? ".zip" : ".tar.gz";
+        String repo = "https://api.github.com/repos/adoptium/temurin" + version + "-binaries/releases/latest";
+        String releaseJson = NetworkService.downloadToString(repo);
+        JsonObject release = JsonParser.parseString(releaseJson).getAsJsonObject();
+        JsonArray assets = release.getAsJsonArray("assets");
+        String assetPrefix = "OpenJDK" + version + "U-jre_" + arch + "_" + os + "_hotspot_";
+        JsonObject matchingAsset = null;
+        for (int i = 0; assets != null && i < assets.size(); i++) {
+            JsonObject asset = assets.get(i).getAsJsonObject();
+            String name = getJsonString(asset, "name");
+            if (name != null && name.startsWith(assetPrefix) && name.endsWith(extension)) {
+                matchingAsset = asset;
+                break;
+            }
+        }
+        if (matchingAsset == null) throw new IOException("GitHub release не содержит JRE для " + os + "/" + arch);
+
+        String directUrl = getJsonString(matchingAsset, "browser_download_url");
+        String assetName = getJsonString(matchingAsset, "name");
+        String checksumText = NetworkService.downloadToString(directUrl + ".sha256.txt");
+        String sha256 = parseSha256(checksumText);
+        if (sha256 == null) throw new IOException("GitHub sidecar не содержит корректную SHA-256 сумму");
+
+        List<JavaArchiveSource> sources = new ArrayList<>();
+        String adoptiumOs = SystemContext.isWindows() ? "windows" : SystemContext.isMac() ? "mac" : "linux";
+        String adoptiumUrl = "https://api.adoptium.net/v3/binary/latest/" + version
+            + "/ga/" + adoptiumOs + "/" + arch + "/jre/hotspot/normal/eclipse";
+        sources.add(new JavaArchiveSource("Adoptium API " + version, adoptiumUrl, sha256, extension));
+        sources.add(new JavaArchiveSource("GitHub Temurin " + assetName, directUrl, sha256, extension));
+        return sources;
+    }
+
+    private String getJsonString(JsonObject object, String property) {
+        return object.has(property) && !object.get(property).isJsonNull()
+                ? object.get(property).getAsString() : null;
+    }
+
+    private String parseSha256(String text) {
+        if (text == null) return null;
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("(?i)\\b([0-9a-f]{64})\\b").matcher(text);
+        return matcher.find() ? matcher.group(1) : null;
+    }
+
+    public static void verifyJavaBinary(File javaBin, int expectedMajor) throws IOException {
+        if (javaBin == null || !javaBin.isFile()) {
+            throw new IOException("Java-бинарник не найден: " + (javaBin == null ? "null" : javaBin.getAbsolutePath()));
+        }
+        if (!javaBin.canExecute()) {
+            SystemContext.makeExecutable(javaBin);
+        }
+        if (!javaBin.canExecute()) {
+            throw new IOException("Java-бинарник не исполняемый: " + javaBin.getAbsolutePath());
+        }
+        if (javaBin.length() < 1024) {
+            throw new IOException("Java " + expectedMajor + ": бинарник повреждён или пустой (размер "
+                    + javaBin.length() + " байт): " + javaBin.getAbsolutePath());
         }
 
+        Process process = null;
+        Thread outputReader = null;
+        StringBuilder output = new StringBuilder();
+        try {
+            ProcessBuilder pb = new ProcessBuilder(javaBin.getAbsolutePath(), "-version");
+            pb.redirectErrorStream(true);
+            process = pb.start();
 
-        LogService.info("[JavaService] ✓ Установка Java " + version + " завершена успешно");
+            final Process capturedProcess = process;
+            java.io.InputStream input = capturedProcess.getInputStream();
+            outputReader = new Thread(() -> {
+                byte[] buffer = new byte[4096];
+                int read;
+                try {
+                    int total = 0;
+                    while ((read = input.read(buffer)) != -1) {
+                        if (total < 16384) {
+                            int keep = Math.min(read, 16384 - total);
+                            String chunk = new String(buffer, 0, keep, java.nio.charset.StandardCharsets.UTF_8);
+                            synchronized (output) {
+                                output.append(chunk);
+                            }
+                            total += keep;
+                        }
+                    }
+                } catch (IOException ignored) {
+                }
+            }, "java-version-output");
+            outputReader.setDaemon(true);
+            outputReader.start();
+
+            if (!process.waitFor(10, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                if (outputReader != null) outputReader.join(1000);
+                throw new IOException("Проверка java -version Java " + expectedMajor
+                        + " превысила таймаут 10 секунд");
+            }
+            int exitCode = process.exitValue();
+            outputReader.join(1000);
+
+            if (exitCode != 0) {
+                throw new IOException("Проверка java -version Java " + expectedMajor
+                        + " завершилась с кодом " + exitCode);
+            }
+
+            String text;
+            synchronized (output) {
+                text = output.toString().trim();
+            }
+            if (text.isEmpty()) {
+                throw new IOException("Java " + expectedMajor + " не выдала версию");
+            }
+
+            java.util.regex.Matcher versionMatcher = java.util.regex.Pattern
+                    .compile("(?i)\\bversion\\s+\"([^\"]+)\"")
+                    .matcher(text);
+            if (!versionMatcher.find()) {
+                throw new IOException("Java " + expectedMajor + " не выдала версию");
+            }
+
+            String reportedVersion = versionMatcher.group(1).trim();
+            int actualMajor;
+            if (reportedVersion.startsWith("1.")) {
+                java.util.regex.Matcher legacy = java.util.regex.Pattern
+                        .compile("^1\\.(\\d+)").matcher(reportedVersion);
+                if (!legacy.find()) {
+                    throw new IOException("Java " + expectedMajor + " не выдала версию");
+                }
+                actualMajor = Integer.parseInt(legacy.group(1));
+            } else {
+                java.util.regex.Matcher modern = java.util.regex.Pattern
+                        .compile("^(\\d+)" ).matcher(reportedVersion);
+                if (!modern.find()) {
+                    throw new IOException("Java " + expectedMajor + " не выдала версию");
+                }
+                actualMajor = Integer.parseInt(modern.group(1));
+            }
+
+            if (actualMajor != expectedMajor) {
+                throw new IOException("Java " + expectedMajor + ": ожидалась версия "
+                        + expectedMajor + ", получена " + reportedVersion);
+            }
+        } catch (InterruptedException interrupted) {
+            if (process != null && process.isAlive()) process.destroyForcibly();
+            Thread.currentThread().interrupt();
+            throw new IOException("Проверка Java " + expectedMajor + " прервана", interrupted);
+        } catch (IOException io) {
+            throw io;
+        }
+    }
+
+    private void verifyJava(File javaBin, int version) throws IOException {
+        verifyJavaBinary(javaBin, version);
     }
 
     /**
@@ -160,40 +436,6 @@ public class JavaService {
             helper.safeUntarGz(archive, targetDir);
         }
         helper.stripSingleTopLevelFolder(targetDir);
-    }
-
-    private String constructJavaDownloadUrl(int version) {
-        String osName = SystemContext.getCurrentOS().name;
-        String arch = SystemContext.getArchitecture();
-        // Java 8: используем заранее выбранные релизы (Adoptium не даёт стабильного latest для 8)
-        if (version == 8) {
-            if (SystemContext.isLinux()) {
-                String adoptArch = arch.equals("amd64") ? "x64" : arch;
-                return "https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u402-b06/OpenJDK8U-jre_" + adoptArch + "_linux_hotspot_8u402b06.tar.gz";
-            } else if (SystemContext.isWindows()) {
-                String adoptArch = arch.equals("amd64") ? "x64" : arch;
-                return "https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u402-b06/OpenJDK8U-jre_" + adoptArch + "_windows_hotspot_8u402b06.zip";
-            } else { // mac
-                String adoptArch = arch.equals("aarch64") ? "aarch64" : "x64";
-                return "https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u402-b06/OpenJDK8U-jre_" + adoptArch + "_mac_hotspot_8u402b06.tar.gz";
-            }
-        }
-
-        // Для Java 11+ используем стабильный Adoptium API endpoint, который возвращает актуальные бинарники
-        // Формат: https://api.adoptium.net/v3/binary/latest/{version}/ga/{os}/{arch}/jre/hotspot/normal/eclipse
-        String apiOs = "linux";
-        if (SystemContext.isWindows()) apiOs = "windows";
-        else if (SystemContext.isMac()) apiOs = "mac";
-
-        String apiArch = arch;
-        if (arch.equals("amd64")) apiArch = "x64";
-
-        try {
-            return String.format("https://api.adoptium.net/v3/binary/latest/%d/ga/%s/%s/jre/hotspot/normal/eclipse", version, apiOs, apiArch);
-        } catch (Exception e) {
-            // На случай непредвиденной ошибки формируем fallback на GitHub releases
-            return String.format("https://github.com/adoptium/temurin%d-binaries/releases/latest/download/OpenJDK%dU-jre_%s_%s_hotspot.zip", version, version, arch, osName);
-        }
     }
 
     /**
@@ -346,18 +588,29 @@ public class JavaService {
         // символьные ссылки и права. Если она недоступна или завершилась с ошибкой, используем
         // встроенный распаковщик.
         if (!SystemContext.isWindows()) {
+            Process process = null;
             try {
                 ProcessBuilder pb = new ProcessBuilder("tar", "-xzf", archive.getAbsolutePath(), "-C", targetDir.getAbsolutePath());
                 pb.inheritIO();
-                Process p = pb.start();
-                int exit = p.waitFor();
-                if (exit == 0) {
+                process = pb.start();
+                if (process.waitFor(5, TimeUnit.MINUTES)) {
+                    int exit = process.exitValue();
+                    if (exit != 0) {
+                        LogService.warn("[JavaService] Системный tar вернул " + exit + ", пробуем встроенный распаковщик");
+                    } else {
                     LogService.info("[JavaService] Распаковка через системный tar прошла успешно");
                     return;
+                    }
                 } else {
-                    LogService.warn("[JavaService] Системный tar вернул " + exit + ", пробуем встроенный распаковщик");
+                    process.destroyForcibly();
+                    process.waitFor(5, TimeUnit.SECONDS);
+                    LogService.warn("[JavaService] Системный tar превысил таймаут 5 минут, пробуем встроенный распаковщик");
                 }
-            } catch (Throwable t) {
+            } catch (InterruptedException interrupted) {
+                if (process != null) process.destroyForcibly();
+                Thread.currentThread().interrupt();
+                throw new IOException("Распаковка Java прервана", interrupted);
+            } catch (IOException t) {
                 LogService.warn("[JavaService] Не удалось запустить системный tar: " + t.getMessage());
             }
         }
@@ -458,5 +711,15 @@ public class JavaService {
             }
         }
         return null;
+    }
+
+    private void makeJavaExecutable(File dir) {
+        File binDir = new File(dir, "bin");
+        if (!binDir.isDirectory()) return;
+        File[] files = binDir.listFiles();
+        if (files == null) return;
+        for (File file : files) {
+            if (file.isFile()) SystemContext.makeExecutable(file);
+        }
     }
 }

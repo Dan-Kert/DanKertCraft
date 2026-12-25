@@ -48,13 +48,13 @@ public class InstallationService {
     /**
      * Установка/получение пути Java для указанной версии Minecraft
      */
-    public String setupJavaRuntime(String mcVersion, ProgressListener listener) {
+    public String setupJavaRuntime(String mcVersion, ProgressListener listener) throws IOException {
         try {
             return new JavaService(workDir).resolveJavaRuntime(mcVersion, listener);
         } catch (Exception e) {
-            LogService.error("[InstallationService] Ошибка при установке Java: " + e.getMessage(), e);
-            // fallback to system java
-            return "java";
+            int required = new JavaService(workDir).determineRequiredJavaVersion(mcVersion);
+            LogService.error("[InstallationService] Ошибка при установке Java " + required + ": " + e.getMessage(), e);
+            throw new IOException("Не удалось установить Java " + required + ": " + e.getMessage(), e);
         }
     }
 }

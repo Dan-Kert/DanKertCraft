@@ -116,7 +116,7 @@ public class InstallWindow {
         settingsGrid.setVgap(8);
         HBox.setHgrow(settingsGrid, Priority.ALWAYS);
 
-        javaVerBox.getItems().setAll("Auto", "Java 8", "Java 16", "Java 17", "Java 21");
+        javaVerBox.getItems().setAll("Auto", "System", "Java 8", "Java 16", "Java 17", "Java 21");
         javaVerBox.setValue("Auto");
         javaVerBox.setMaxWidth(Double.MAX_VALUE);
 

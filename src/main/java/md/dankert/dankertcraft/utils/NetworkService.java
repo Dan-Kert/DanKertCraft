@@ -35,6 +35,11 @@ public class NetworkService {
 
     public static void downloadFile(String url, String destination, String expectedSha1,
                                    ProgressListener listener) throws IOException {
+        downloadFile(url, destination, expectedSha1, "SHA-1", listener);
+    }
+
+    public static void downloadFile(String url, String destination, String expectedHash,
+                                   String hashAlgorithm, ProgressListener listener) throws IOException {
         File target = new File(destination);
         File parent = target.getParentFile();
         if (parent != null) Files.createDirectories(parent.toPath());
@@ -47,7 +52,7 @@ public class NetworkService {
             for (int attempt = 1; attempt <= 3; attempt++) {
                 if (Thread.currentThread().isInterrupted()) throw new IOException("Загрузка прервана");
                 try {
-                    downloadAttempt(url, destinationPath, partPath, expectedSha1, listener);
+                    downloadAttempt(url, destinationPath, partPath, expectedHash, hashAlgorithm, listener);
                     return;
                 } catch (IOException e) {
                     lastError = e;
@@ -72,7 +77,8 @@ public class NetworkService {
     }
 
     private static void downloadAttempt(String originalUrl, Path destination, Path partPath,
-                                        String expectedSha1, ProgressListener listener) throws IOException {
+                                        String expectedHash, String hashAlgorithm,
+                                        ProgressListener listener) throws IOException {
         HttpURLConnection conn = null;
         try {
             URL currentUrl = new URL(originalUrl);
@@ -125,11 +131,13 @@ public class NetworkService {
                     throw new IOException("Размер загруженного файла не совпадает: ожидалось "
                             + totalSize + ", получено " + downloaded);
                 }
-                if (expectedSha1 != null && !expectedSha1.trim().isEmpty()) {
-                    String actualSha1 = calculateSHA1(partPath.toFile());
-                    if (!actualSha1.equalsIgnoreCase(expectedSha1.trim())) {
-                        throw new IOException("SHA1 файла не совпадает: ожидалось "
-                                + expectedSha1 + ", получено " + actualSha1);
+                if (expectedHash != null && !expectedHash.trim().isEmpty()) {
+                    String algorithm = hashAlgorithm == null || hashAlgorithm.trim().isEmpty()
+                            ? "SHA-1" : hashAlgorithm.trim();
+                    String actualHash = calculateHash(partPath.toFile(), algorithm);
+                    if (!actualHash.equalsIgnoreCase(expectedHash.trim())) {
+                        throw new HashMismatchIOException(algorithm + " файла не совпадает: ожидалось "
+                                + expectedHash + ", получено " + actualHash);
                     }
                 }
 
@@ -156,6 +164,7 @@ public class NetworkService {
 
     private static boolean isRetryable(IOException error) {
         if (Thread.currentThread().isInterrupted()) return false;
+        if (error instanceof HashMismatchIOException) return false;
         if (error instanceof HttpStatusIOException) {
             int code = ((HttpStatusIOException) error).statusCode;
             return code == 429 || code >= 500 && code <= 599;
@@ -169,6 +178,12 @@ public class NetworkService {
         private HttpStatusIOException(String message, int statusCode) {
             super(message);
             this.statusCode = statusCode;
+        }
+    }
+
+    private static final class HashMismatchIOException extends IOException {
+        private HashMismatchIOException(String message) {
+            super(message);
         }
     }
 
@@ -231,11 +246,15 @@ public class NetworkService {
     }
 
     public static String calculateSHA1(File file) throws IOException {
+        return calculateHash(file, "SHA-1");
+    }
+
+    private static String calculateHash(File file, String algorithm) throws IOException {
         java.security.MessageDigest md;
         try {
-            md = java.security.MessageDigest.getInstance("SHA-1");
+            md = java.security.MessageDigest.getInstance(algorithm);
         } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IOException("SHA-1 алгоритм не доступен", e);
+            throw new IOException(algorithm + " алгоритм не доступен", e);
         }
         try (FileInputStream fis = new FileInputStream(file)) {
             byte[] buffer = new byte[8192];

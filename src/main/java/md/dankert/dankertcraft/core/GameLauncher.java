@@ -75,28 +75,50 @@ public class GameLauncher {
         }
 
         int selectedJavaVersion;
-        if (javaVersion != null && !javaVersion.isEmpty() && !javaVersion.equalsIgnoreCase("Auto")) {
+        boolean useSystemJava = javaVersion != null && javaVersion.equalsIgnoreCase("System");
+        if (javaVersion != null && !javaVersion.isEmpty()
+                && !javaVersion.equalsIgnoreCase("Auto")
+                && !useSystemJava) {
             String digits = javaVersion.replaceAll("[^0-9]", "");
             selectedJavaVersion = digits.isEmpty() ? installer.getRequiredJavaVersion(mcVersion) : Integer.parseInt(digits);
         } else {
             selectedJavaVersion = installer.getRequiredJavaVersion(mcVersion);
         }
 
-        String executableName = isWindows ? "java.exe" : "java";
-        File javaBin = new File(workDir, "runtime/java" + selectedJavaVersion + "/bin/" + executableName);
-        String javaExec = javaBin.exists() && javaBin.canExecute()
-                ? javaBin.getAbsolutePath()
-                : (isWindows ? "java.exe" : "java");
-        javaExec = validateAndNormalizeJavaPath(javaExec, isWindows);
-        LogService.info("[GameLauncher] ✅ Java валидирована: " + javaExec);
-        
-        // ПРИНУДИТЕЛЬНОЕ ИСПОЛЬЗОВАНИЕ Java 8 ДЛЯ СТАРЫХ ВЕРСИЙ
-        // Для Minecraft 1.0 и других старых версий принудительно используем Java 8
-        if (mcVersion.startsWith("1.0") || mcVersion.startsWith("a") || mcVersion.startsWith("b") || mcVersion.startsWith("c")) {
-            File java8Bin = new File(workDir, "runtime/java8/bin/" + (isWindows ? "java.exe" : "java"));
-            if (java8Bin.exists() && java8Bin.canExecute()) {
-                LogService.info("[GameLauncher] 🔧 Принудительно используем Java 8 для " + mcVersion + ": " + java8Bin.getAbsolutePath());
-                javaExec = java8Bin.getAbsolutePath();
+        String javaExec;
+        if (useSystemJava) {
+            javaExec = isWindows ? "java.exe" : "java";
+            javaExec = validateAndNormalizeJavaPath(javaExec, isWindows);
+            LogService.info("[GameLauncher] ✅ Используется системная Java по явному выбору пользователя");
+        } else {
+            String executableName = isWindows ? "java.exe" : "java";
+            File runtimeDir = new File(workDir, "runtime/java" + selectedJavaVersion);
+            File javaBin = new File(runtimeDir, "bin/" + executableName);
+            File marker = new File(runtimeDir, ".installed-ok");
+            if (!javaBin.isFile() || !javaBin.canExecute()) {
+                Files.deleteIfExists(marker.toPath());
+                throw new Exception("Не удалось установить Java " + selectedJavaVersion
+                        + ": runtime/java" + selectedJavaVersion
+                        + " отсутствует или не прошёл проверку (.installed-ok)");
+            }
+            verifyAndMarkExistingJava(javaBin, marker, selectedJavaVersion);
+            javaExec = validateAndNormalizeJavaPath(javaBin.getAbsolutePath(), isWindows);
+            LogService.info("[GameLauncher] ✅ Java валидирована: " + javaExec);
+
+            // Для старых версий Java 8 нужна только при автоподборе; явный выбор пользователя сохраняется.
+            if ((mcVersion.startsWith("1.0") || mcVersion.startsWith("a") || mcVersion.startsWith("b") || mcVersion.startsWith("c"))
+                    && (javaVersion == null || javaVersion.isEmpty() || javaVersion.equalsIgnoreCase("Auto"))) {
+                File java8Dir = new File(workDir, "runtime/java8");
+                File java8Bin = new File(java8Dir, "bin/" + executableName);
+                File java8Marker = new File(java8Dir, ".installed-ok");
+                if (java8Bin.isFile() && java8Bin.canExecute()) {
+                    verifyAndMarkExistingJava(java8Bin, java8Marker, 8);
+                    LogService.info("[GameLauncher] 🔧 Принудительно используем Java 8 для " + mcVersion + ": " + java8Bin.getAbsolutePath());
+                    javaExec = java8Bin.getAbsolutePath();
+                } else {
+                    Files.deleteIfExists(java8Marker.toPath());
+                    throw new Exception("Не удалось установить Java 8: runtime/java8 отсутствует или не прошёл проверку (.installed-ok)");
+                }
             }
         }
 
@@ -416,6 +438,19 @@ public class GameLauncher {
          * Валидирует и нормализует путь к Java (Windows/Unix-совместимый)
          * ВАЖНО: Для Windows используем backslashes, для Unix - forward slashes
          */
+        private void verifyAndMarkExistingJava(File javaBin, File marker, int version) throws Exception {
+            try {
+                JavaService.verifyJavaBinary(javaBin, version);
+                if (!marker.isFile()) {
+                    Files.write(marker.toPath(), new byte[0]);
+                    LogService.info("[GameLauncher] Создан маркер для существующей Java " + version);
+                }
+            } catch (IOException error) {
+                Files.deleteIfExists(marker.toPath());
+                throw new IOException("Не удалось установить Java " + version + ": " + error.getMessage(), error);
+            }
+        }
+
         private String validateAndNormalizeJavaPath(String javaPath, boolean isWindows) throws Exception {
             if (javaPath == null || javaPath.isEmpty()) {
                 throw new Exception("Путь к Java пуст");
