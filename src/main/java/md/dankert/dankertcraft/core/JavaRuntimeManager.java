@@ -9,10 +9,7 @@ import java.io.InputStreamReader;
 /**
  * Централизованный менеджер Java Runtime для игры.
  * 
- * КРИТИЧЕСКИЙ КЛАСС: Объединяет логику из 3 мест:
- * - VanillaManager.setupJavaRuntime()
- * - RuntimeInstaller.getJavaExecutable()
- * - GameLauncher.launch()
+ * Централизует совместимые операции определения и разрешения Java runtime.
  * 
  * Гарантирует одну точку управления версией Java.
  */

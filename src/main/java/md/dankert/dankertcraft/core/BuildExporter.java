@@ -233,8 +233,8 @@ public class BuildExporter {
                         final String t = type;
                         new Thread(() -> {
                             try {
-                                md.dankert.dankertcraft.core.VanillaManager vm = new md.dankert.dankertcraft.core.VanillaManager(workDir);
-                                vm.prepare(v, null);
+                                MinecraftInstaller installer = MinecraftInstaller.getInstance(workDir);
+                                installer.prepare(v, (ProgressListener) null);
                                 if ("Fabric".equalsIgnoreCase(t)) {
                                     md.dankert.dankertcraft.core.FabricManager fm = new md.dankert.dankertcraft.core.FabricManager(workDir);
                                     fm.prepare(v);

@@ -211,6 +211,9 @@ public class LauncherUI extends Application {
         }
         BooleanProperty launchingProp = launchingProps.computeIfAbsent(instanceName, k -> new SimpleBooleanProperty(false));
         Platform.runLater(() -> launchingProp.set(true));
+        md.dankert.dankertcraft.core.MinecraftInstaller launchInstaller =
+            md.dankert.dankertcraft.core.MinecraftInstaller.getInstance(workDir);
+        md.dankert.dankertcraft.core.InstallContext launchContext = launchInstaller.newContext(null);
 
         // Создаем таск для запуска, чтобы StatusBar его видел
         DownloadTask launchTask = new DownloadTask("dummy_url", new File(workDir, "temp")) {
@@ -219,6 +222,7 @@ public class LauncherUI extends Application {
                 Process gameProcess = null;
                 try {
                     updateMessage("Подготовка к запуску...| | ");
+                    launchContext.setListener(this);
                     
                     String launchRam = "4";
                     currentUsername = ConfigManager.getInstance().getUsername();
@@ -246,7 +250,8 @@ public class LauncherUI extends Application {
                     GameLauncher launcher = new GameLauncher(workDir);
 
                     // ИСПРАВЛЕНИЕ: Передаем 'this' как ProgressListener
-                    final Process launchedProcess = launcher.launch(instanceName, launchRam, currentUsername, this);
+                        final Process launchedProcess = launcher.launch(instanceName, launchRam, currentUsername,
+                            this, launchContext);
                     gameProcess = launchedProcess;
 
                     // Регистрируем процесс и отмечаем состояние "запущено" для UI
@@ -309,6 +314,10 @@ public class LauncherUI extends Application {
                         LogService.info("[UI] Окно launcher показано снова");
                     });
                 } catch (Exception ex) {
+                    if (launchContext.isCancelled()) {
+                        cancel(false);
+                        return null;
+                    }
                     LogService.error("[UI] Критическая ошибка запуска: " + ex.getMessage(), ex);
                     Platform.runLater(() -> {
                         primaryStage.show();
@@ -342,6 +351,9 @@ public class LauncherUI extends Application {
                 return null;
             }
         };
+
+        launchTask.setInstaller(launchInstaller);
+        launchTask.setInstallContext(launchContext);
 
         // Запускаем отображение в статус-баре
         downloadStatusBar.start("Запуск " + instanceName, launchTask);

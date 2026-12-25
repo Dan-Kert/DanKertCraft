@@ -3,6 +3,7 @@ package md.dankert.dankertcraft.ui;
 import javafx.concurrent.Task;
 import md.dankert.dankertcraft.core.ProgressListener;
 import md.dankert.dankertcraft.core.MinecraftInstaller;
+import md.dankert.dankertcraft.core.InstallContext;
 import md.dankert.dankertcraft.utils.LanguageStrings;
 import java.io.*;
 import java.net.HttpURLConnection;
@@ -12,6 +13,7 @@ public class DownloadTask extends Task<Void> implements ProgressListener {
     private final String url;
     private final File destination;
     private MinecraftInstaller installer; // Ссылка на installer для поддержки отмены
+    private InstallContext installContext;
 
     private volatile boolean paused = false;
 
@@ -32,6 +34,11 @@ public class DownloadTask extends Task<Void> implements ProgressListener {
 
     public void setInstaller(MinecraftInstaller installer) {
         this.installer = installer;
+    }
+
+    public void setInstallContext(InstallContext context) {
+        this.installContext = context;
+        if (context != null) context.setListener(this);
     }
 
     // --- МЕТОДЫ ИНТЕРФЕЙСА ProgressListener ---
@@ -68,16 +75,16 @@ public class DownloadTask extends Task<Void> implements ProgressListener {
     // --- УПРАВЛЕНИЕ ПОТОКОМ ---
     public void pause() {
         this.paused = true;
-        if (installer != null) {
-            installer.setPaused(true);
+        if (installer != null && installContext != null) {
+            installer.setPaused(installContext, true);
         }
         updateMessage(currentStage + "|" + currentFileCount + "/" + totalFileCount + "|Пауза");
     }
 
     public void resume() { 
         this.paused = false;
-        if (installer != null) {
-            installer.setPaused(false);
+        if (installer != null && installContext != null) {
+            installer.setPaused(installContext, false);
         }
     }
     
@@ -87,8 +94,8 @@ public class DownloadTask extends Task<Void> implements ProgressListener {
 
     public void cancelDownload() {
         // Останавливаем installer если он есть
-        if (installer != null) {
-            installer.stop();
+        if (installer != null && installContext != null) {
+            installer.cancel(installContext);
         }
     }
 

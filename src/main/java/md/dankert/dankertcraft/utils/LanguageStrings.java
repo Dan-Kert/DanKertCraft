@@ -254,12 +254,12 @@ public class LanguageStrings {
         ru.put("error.java.download.failed", "Не удалось загрузить Java");
         ru.put("error.java.version.detect.failed", "Не удалось определить версию Java");
         
-        // VanillaManager
+        // Minecraft installation progress
         ru.put("progress.analyzing.game", "Анализ файлов игры...");
         ru.put("progress.java.runtime", "Загрузка Java Runtime");
         ru.put("progress.extracting.java", "Распаковка Java...");
         
-        // GameInstaller
+        // MinecraftInstaller
         ru.put("error.download.versions", "Не удалось загрузить версии");
         ru.put("error.version.not.found", "Версия не найдена в манифесте Mojang!");
         ru.put("progress.downloading.libs", "Загрузка библиотек");
@@ -578,12 +578,12 @@ public class LanguageStrings {
         en.put("error.java.download.failed", "Failed to download Java");
         en.put("error.java.version.detect.failed", "Failed to detect Java version");
         
-        // VanillaManager
+        // Minecraft installation progress
         en.put("progress.analyzing.game", "Analyzing game files...");
         en.put("progress.java.runtime", "Downloading Java Runtime");
         en.put("progress.extracting.java", "Extracting Java...");
         
-        // GameInstaller
+        // MinecraftInstaller
         en.put("error.download.versions", "Failed to download versions");
         en.put("error.version.not.found", "Version not found in Mojang manifest!");
         en.put("progress.downloading.libs", "Downloading libraries");

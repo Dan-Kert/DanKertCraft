@@ -289,6 +289,7 @@ public class InstallWindow {
             // Не обновляем грид сейчас — иконка должна появиться только после успешного завершения загрузки
             
             md.dankert.dankertcraft.core.MinecraftInstaller installer = md.dankert.dankertcraft.core.MinecraftInstaller.getInstance(workDir);
+            md.dankert.dankertcraft.core.InstallContext installContext = installer.newContext(null);
 
             DownloadTask task = new DownloadTask("dummy", new File(workDir, "temp")) {
                 @Override protected Void call() throws Exception {
@@ -297,7 +298,7 @@ public class InstallWindow {
                     // Установка версии и Java выполняется внутри installer.install()
                     String selectedJava = java == null || java.isEmpty() ? "Auto" : java;
                     try {
-                        VersionData data = installer.install(ver, type, selectedJava, this, folderName);
+                        VersionData data = installer.install(ver, type, selectedJava, this, folderName, installContext);
 
                         // Сохраняем настройки сборки после успешной установки
                         String finalJavaValue = java == null || java.isEmpty() ? "Auto" : java;
@@ -331,6 +332,7 @@ public class InstallWindow {
             };
             
             task.setInstaller(installer); // Привязываем installer для поддержки отмены
+            task.setInstallContext(installContext);
             // При отмене установки — удаляем временную сборку и скачанные ассеты + runtime
             task.setOnCancelled(ev -> {
                 new Thread(() -> {
@@ -345,7 +347,6 @@ public class InstallWindow {
                 }).start();
             });
             Runnable retryInstallation = () -> {
-                installer.resetForRetry();
                 startInstallation(ver, name, nick, ram, java, installCategory, installIcon);
             };
             Runnable closeFailedInstallation = () -> {

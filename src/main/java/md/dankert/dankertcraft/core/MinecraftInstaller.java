@@ -30,8 +30,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /**
- * MinecraftInstaller — единственная точка входа для установки Minecraft.
- * Объединяет функциональность VanillaManager, GameInstaller и InstallationService.
+ * MinecraftInstaller — точка входа для загрузки и подготовки Minecraft.
  * Поддерживает загрузку JSON-манифестов, JAR-файлов, библиотек и ассетов.
  */
 public class MinecraftInstaller {
@@ -41,13 +40,9 @@ public class MinecraftInstaller {
     private final String workDir;
     private final Gson gson = new Gson();
     private final String osFamily;
-    private ProgressListener listener;
-    private long totalBytesDownloaded = 0;
-    private volatile boolean shouldStop = false;
-    private volatile boolean isPaused = false;
 
     // Manifest URLs
-    private static final String MANIFEST_URL = "https://launchermeta.mojang.com/mc/game/version_manifest.json";
+    private static final String MANIFEST_URL = "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json";
     private static final String LIBRARIES_URL = "https://files.prismlauncher.org/maven/";
     private static final String ASSETS_URL = "https://resources.download.minecraft.net/";
 
@@ -71,22 +66,45 @@ public class MinecraftInstaller {
     }
 
     public void stop() {
-        this.shouldStop = true;
-        NetworkService.cancelActiveDownloads();
-        LogService.warn("[MinecraftInstaller] ⚠️ Флаг shouldStop установлен - загрузка будет отменена");
+        LogService.warn("[MinecraftInstaller] Для отмены передайте контекст операции в cancel(context)");
     }
 
     public void setPaused(boolean paused) {
-        this.isPaused = paused;
-        LogService.info("[MinecraftInstaller] " + (paused ? "⏸ Загрузка паузирована" : "▶ Загрузка возобновлена"));
+        LogService.warn("[MinecraftInstaller] Для паузы передайте контекст операции");
     }
 
     public boolean isStopped() {
-        return shouldStop;
+        return false;
     }
 
     public boolean isPaused() {
-        return isPaused;
+        return false;
+    }
+
+    public InstallContext newContext(ProgressListener listener) {
+        return new InstallContext(listener);
+    }
+
+    public void cancel(InstallContext context) {
+        if (context == null) return;
+        context.cancel();
+        NetworkService.cancelDownloads(context);
+    }
+
+    public void stop(InstallContext context) {
+        cancel(context);
+    }
+
+    public void setPaused(InstallContext context, boolean paused) {
+        if (context != null) context.setPaused(paused);
+    }
+
+    public boolean isStopped(InstallContext context) {
+        return context != null && context.isCancelled();
+    }
+
+    public boolean isPaused(InstallContext context) {
+        return context != null && context.isPaused();
     }
 
     public static void setupThreadExceptionHandler(Thread thread) {
@@ -95,8 +113,8 @@ public class MinecraftInstaller {
         });
     }
 
-    private void checkPause() {
-        while (isPaused && !shouldStop) {
+    private void checkPause(InstallContext context) {
+        while (context.isPaused() && !context.isCancelled()) {
             try {
                 Thread.sleep(100);
             } catch (InterruptedException e) {
@@ -166,25 +184,44 @@ public class MinecraftInstaller {
 
     public VersionData install(String version, InstallType type, String javaVersion, ProgressListener listener,
                                String instanceName) throws IOException {
-        this.shouldStop = false;
-        this.isPaused = false;
-        this.totalBytesDownloaded = 0;
-        this.listener = listener;
+        return install(version, type, javaVersion, listener, instanceName, newContext(listener));
+    }
+
+    public VersionData install(String version, InstallType type, String javaVersion, ProgressListener listener,
+                               String instanceName, InstallContext context) throws IOException {
+        final InstallContext operation = context == null ? newContext(listener) : context;
+        operation.setListener(listener);
         LogService.info("[MinecraftInstaller] 📥 Начало установки " + type + " Minecraft " + version);
 
-        VersionData data = downloadGameFiles(version);
-        if (shouldStop) throw new java.util.concurrent.CancellationException("Установка отменена");
+        VersionData data;
+        try {
+            data = downloadGameFiles(version, operation);
+        } catch (IOException error) {
+            if (operation.isCancelled()) throw new java.util.concurrent.CancellationException("Установка отменена");
+            throw error;
+        }
+        if (operation.isCancelled()) throw new java.util.concurrent.CancellationException("Установка отменена");
 
         if (type == InstallType.FABRIC) {
             LogService.info("[MinecraftInstaller] 🧵 Установка Fabric профиля для версии " + version);
             FabricManager fm = new FabricManager(workDir);
-            fm.prepare(version, null, instanceName);
-            if (shouldStop) throw new java.util.concurrent.CancellationException("Установка отменена");
+            try {
+                fm.prepare(version, null, instanceName, operation);
+            } catch (IOException error) {
+                if (operation.isCancelled()) throw new java.util.concurrent.CancellationException("Установка отменена");
+                throw error;
+            }
+            if (operation.isCancelled()) throw new java.util.concurrent.CancellationException("Установка отменена");
         }
 
         // Установка Java с учётом выбора пользователя, после загрузки JSON версии
-        setupJavaRuntime(version, javaVersion, listener);
-        if (shouldStop) throw new java.util.concurrent.CancellationException("Установка отменаена");
+        try {
+            setupJavaRuntime(version, javaVersion, listener);
+        } catch (IOException error) {
+            if (operation.isCancelled()) throw new java.util.concurrent.CancellationException("Установка отменена");
+            throw error;
+        }
+        if (operation.isCancelled()) throw new java.util.concurrent.CancellationException("Установка отменена");
 
         return data;
     }
@@ -200,18 +237,26 @@ public class MinecraftInstaller {
         return install(version, InstallType.VANILLA, javaVersion, listener);
     }
 
+    public VersionData prepare(String version, String javaVersion, ProgressListener listener,
+                               InstallContext context) throws IOException {
+        return install(version, InstallType.VANILLA, javaVersion, listener, null, context);
+    }
+
     /**
      * Скачивание всех файлов игры: JSON манифест, JAR, библиотеки и ассеты.
      */
-    private VersionData downloadGameFiles(String version) throws IOException {
+    private VersionData downloadGameFiles(String version, InstallContext context) throws IOException {
         String versionDir = workDir + File.separator + "versions" + File.separator + version;
         String jsonPath = versionDir + File.separator + version + ".json";
         String jarPath = versionDir + File.separator + version + ".jar";
 
         LogService.info("[MinecraftInstaller] 📡 Загрузка манифеста версий...");
-        String manifestJson = NetworkService.downloadToString(MANIFEST_URL);
+        String manifestJson = NetworkService.downloadToString(MANIFEST_URL, context);
         VersionData.Manifest manifest = gson.fromJson(manifestJson, VersionData.Manifest.class);
 
+        if (manifest == null || manifest.versions == null) {
+            throw new IOException("Не удалось прочитать version_manifest_v2.json от Mojang");
+        }
         VersionData.Manifest.Version selected = manifest.versions.stream()
                 .filter(v -> v.id.equals(version))
                 .findFirst()
@@ -223,22 +268,7 @@ public class MinecraftInstaller {
         new File(versionDir).mkdirs();
         LogService.info("[MinecraftInstaller] 📁 Директория версии: " + versionDir);
 
-        // Скачиваем JSON версии
-        if (!new File(jsonPath).exists()) {
-            LogService.info("[MinecraftInstaller] 📥 Загрузка JSON конфига версии...");
-            NetworkService.downloadFile(selected.url, jsonPath);
-        } else {
-            LogService.info("[MinecraftInstaller] ✓ JSON версии уже есть");
-        }
-
-        VersionData data;
-        try (Reader reader = new FileReader(jsonPath)) {
-            data = gson.fromJson(reader, VersionData.class);
-        }
-
-        if (data == null || data.id == null || !data.id.equals(version)) {
-            throw new IOException("Загруженный JSON версии не соответствует запрошенной версии: ожидается " + version + ", получено " + (data != null ? data.id : "null"));
-        }
+        VersionData data = loadValidatedVersionJson(selected, version, jsonPath, context);
 
         // Скачиваем JAR клиента
         if (data.downloads != null && data.downloads.client != null) {
@@ -246,7 +276,8 @@ public class MinecraftInstaller {
             if (needsUpdate(jarFile, data.downloads.client.sha1)) {
                 LogService.info("[MinecraftInstaller] 📥 Загрузка JAR клиента (" + 
                            formatFileSize(data.downloads.client.size) + ")...");
-                NetworkService.downloadFile(data.downloads.client.url, jarPath, data.downloads.client.sha1, null);
+                NetworkService.downloadFile(data.downloads.client.url, jarPath, data.downloads.client.sha1,
+                    null, context);
                 LogService.info("[MinecraftInstaller] ✅ JAR загружен");
             } else {
                 LogService.info("[MinecraftInstaller] ✓ JAR клиента уже есть");
@@ -255,23 +286,85 @@ public class MinecraftInstaller {
 
         // Скачиваем библиотеки и ассеты
         LogService.debug("[MinecraftInstaller] 📦 Загрузка библиотек...");
-        downloadLibraries(data);
+        downloadLibraries(data, context);
         
         if (data.assetIndex != null) {
             LogService.debug("[MinecraftInstaller] 🎨 Загрузка ассетов (индекс: " + data.assetIndex.id + ")...");
-            downloadAssets(data.assetIndex);
+            downloadAssets(data.assetIndex, context);
         }
         
         LogService.info("[MinecraftInstaller] ✅ Установка Minecraft " + version + " завершена");
         return data;
     }
 
+    private VersionData loadValidatedVersionJson(VersionData.Manifest.Version selected, String version,
+                                                 String jsonPath, InstallContext context) throws IOException {
+        File jsonFile = new File(jsonPath);
+        if (jsonFile.isFile()) {
+            try {
+                VersionData cached = parseAndValidateVersionJson(jsonFile, selected, version);
+                LogService.info("[MinecraftInstaller] ✓ JSON версии прошёл проверку: " + version);
+                return cached;
+            } catch (IOException invalidCache) {
+                LogService.warn("[MinecraftInstaller] Кеш JSON версии повреждён, будет скачан заново: "
+                        + invalidCache.getMessage());
+                Files.deleteIfExists(jsonFile.toPath());
+            }
+        }
+
+        IOException lastError = null;
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            if (context.isCancelled()) throw new java.util.concurrent.CancellationException("Установка отменена");
+            try {
+                LogService.info("[MinecraftInstaller] 📥 Загрузка JSON версии " + version
+                        + " (попытка " + attempt + "/2)");
+                NetworkService.downloadFile(selected.url, jsonPath, selected.sha1, null, context);
+                return parseAndValidateVersionJson(jsonFile, selected, version);
+            } catch (IOException downloadOrValidationError) {
+                lastError = downloadOrValidationError;
+                Files.deleteIfExists(jsonFile.toPath());
+                if (attempt == 2) break;
+                LogService.warn("[MinecraftInstaller] JSON версии не прошёл проверку, повторное скачивание: "
+                        + downloadOrValidationError.getMessage());
+            }
+        }
+        throw new IOException("Не удалось получить корректный JSON Minecraft " + version
+                + " после двух попыток: " + (lastError == null ? "неизвестная ошибка" : lastError.getMessage()), lastError);
+    }
+
+    private VersionData parseAndValidateVersionJson(File jsonFile, VersionData.Manifest.Version manifestEntry,
+                                                    String expectedVersion) throws IOException {
+        VersionData data;
+        try (Reader reader = Files.newBufferedReader(jsonFile.toPath())) {
+            data = gson.fromJson(reader, VersionData.class);
+        } catch (Exception parseError) {
+            throw new IOException("JSON версии не удалось разобрать", parseError);
+        }
+        if (data == null || !expectedVersion.equals(data.id)) {
+            throw new IOException("id в JSON не совпадает: ожидалась " + expectedVersion
+                    + ", получено " + (data == null ? "null" : data.id));
+        }
+        String expectedSha1 = manifestEntry.sha1;
+        if (expectedSha1 != null && !expectedSha1.trim().isEmpty()) {
+            String actualSha1 = NetworkService.calculateSHA1(jsonFile);
+            if (!expectedSha1.equalsIgnoreCase(actualSha1)) {
+                throw new IOException("SHA1 JSON версии не совпадает: ожидалось " + expectedSha1
+                        + ", получено " + actualSha1);
+            }
+        }
+        return data;
+    }
+
     // --- LIBRARY & ASSET MANAGEMENT ---
 
     public void downloadLibraries(VersionData data) throws IOException {
+        downloadLibraries(data, newContext(null));
+    }
+
+    public void downloadLibraries(VersionData data, InstallContext context) throws IOException {
         if (data.libraries == null) return;
 
-        AtomicInteger failedDownloads = new AtomicInteger(0);
+        AtomicInteger failedDownloads = context.getErrors();
         ExecutorService executor = Executors.newFixedThreadPool(10);
         long startedAt = System.currentTimeMillis();
         LogService.info("[MinecraftInstaller] Начало загрузки библиотек");
@@ -291,16 +384,16 @@ public class MinecraftInstaller {
             if (!isLibraryAllowed(lib)) continue;
 
             executor.execute(() -> {
-                if (shouldStop) return;
-                checkPause();
-                if (shouldStop || Thread.currentThread().isInterrupted()) return;
+                if (context.isCancelled()) return;
+                checkPause(context);
+                if (context.isCancelled() || Thread.currentThread().isInterrupted()) return;
 
                 try {
-                    downloadLibrary(lib);
+                    downloadLibrary(lib, context);
                     synchronized (currentFile) {
                         currentFile[0]++;
                         completedFiles[0]++;
-                        reportProgress(LanguageStrings.get("progress.downloading.libs"), currentFile[0], totalFilesCopy);
+                        reportProgress(context, LanguageStrings.get("progress.downloading.libs"), currentFile[0], totalFilesCopy);
                         long now = System.currentTimeMillis();
                         if (now - lastConsoleUpdate[0] >= 200 || completedFiles[0] == totalFilesCopy) {
                             printConsoleProgress("Библиотеки", completedFiles[0], totalFilesCopy, startedAt);
@@ -322,32 +415,32 @@ public class MinecraftInstaller {
             });
         }
 
-        waitForFinish(executor, LanguageStrings.get("progress.waiting.libs"));
+        waitForFinish(executor, LanguageStrings.get("progress.waiting.libs"), context);
         long seconds = (System.currentTimeMillis() - startedAt) / 1000;
         int completed = currentFile[0];
         printConsoleProgress("Библиотеки", completedFiles[0], totalFilesCopy, startedAt);
         System.out.println();
         LogService.info("[MinecraftInstaller] Итог загрузки библиотек: ок=" + completed
                 + ", ошибок=" + failedDownloads.get() + ", " + seconds + " с");
-        if (!shouldStop && failedDownloads.get() > 0) {
+        if (!context.isCancelled() && failedDownloads.get() > 0) {
             throw new IOException("Не скачано библиотек: " + failedDownloads.get());
         }
     }
 
-    private void downloadLibrary(VersionData.Library lib) throws IOException {
+    private void downloadLibrary(VersionData.Library lib, InstallContext context) throws IOException {
         // Загружаем основной артефакт
         if (lib.downloads != null && lib.downloads.artifact != null) {
-            downloadArtifact(lib.downloads.artifact);
+            downloadArtifact(lib.downloads.artifact, context);
         } else if (lib.name != null && lib.url != null) {
             // Fallback для старых версий: используем Maven имя
             String path = convertMavenToPath(lib.name);
-            downloadArtifactByPath(path, lib.url, null);
+            downloadArtifactByPath(path, lib.url, null, context);
         }
         
         // Загружаем нативные библиотеки с правильной обработкой платформы
         VersionData.Artifact nativeArt = selectNativeArtifact(lib, osFamily);
         if (nativeArt != null) {
-            downloadArtifact(nativeArt);
+            downloadArtifact(nativeArt, context);
         } else if (lib.natives != null && lib.natives.containsKey(osFamily)
                 && (lib.downloads == null || lib.downloads.classifiers == null)) {
                 String classifier = replaceNativeArch(lib.natives.get(osFamily));
@@ -355,45 +448,45 @@ public class MinecraftInstaller {
                     // Старые версии: строим путь с классификатором вручную
                     String mavenName = lib.name + ":" + classifier;
                     String path = convertMavenToPath(mavenName);
-                    downloadArtifactByPath(path, LIBRARIES_URL, null);
+                    downloadArtifactByPath(path, LIBRARIES_URL, null, context);
                 }
         }
     }
     
-    private void downloadArtifact(VersionData.Artifact artifact) throws IOException {
+    private void downloadArtifact(VersionData.Artifact artifact, InstallContext context) throws IOException {
         String path = artifact.path;
         String sha1 = artifact.sha1;
         File file = new File(workDir + File.separator + "libraries" + File.separator + path);
         
         if (needsUpdate(file, sha1)) {
             file.getParentFile().mkdirs();
-            downloadArtifactByPath(path, artifact.url, sha1, true);
+            downloadArtifactByPath(path, artifact.url, sha1, true, context);
         }
     }
     
-    private void downloadArtifactByPath(String path, String baseUrl, String sha1) throws IOException {
-        downloadArtifactByPath(path, baseUrl, sha1, false);
+    private void downloadArtifactByPath(String path, String baseUrl, String sha1, InstallContext context) throws IOException {
+        downloadArtifactByPath(path, baseUrl, sha1, false, context);
     }
 
     private void downloadArtifactByPath(String path, String baseUrl, String sha1,
-                                        boolean directArtifactUrl) throws IOException {
+                                        boolean directArtifactUrl, InstallContext context) throws IOException {
         File file = new File(workDir + File.separator + "libraries" + File.separator + path);
         String primaryUrl = directArtifactUrl && baseUrl != null && !baseUrl.trim().isEmpty()
                 ? baseUrl.trim() : resolveArtifactUrl(baseUrl, path);
 
         IOException primaryError;
         try {
-            NetworkService.downloadFile(primaryUrl, file.getAbsolutePath(), sha1, null);
+            NetworkService.downloadFile(primaryUrl, file.getAbsolutePath(), sha1, null, context);
             return;
         } catch (IOException e) {
             primaryError = e;
         }
 
-        if (shouldStop) throw new java.util.concurrent.CancellationException("Установка отменена");
+        if (context.isCancelled()) throw new java.util.concurrent.CancellationException("Установка отменена");
 
         String mirrorUrl = LIBRARIES_URL + path;
         try {
-            NetworkService.downloadFile(mirrorUrl, file.getAbsolutePath(), sha1, null);
+            NetworkService.downloadFile(mirrorUrl, file.getAbsolutePath(), sha1, null, context);
         } catch (IOException mirrorError) {
             IOException combined = new IOException("Не удалось загрузить библиотеку " + path
                     + ": официальный/резервный источник недоступен");
@@ -413,7 +506,7 @@ public class MinecraftInstaller {
         return (trimmedBaseUrl.endsWith("/") ? trimmedBaseUrl : trimmedBaseUrl + "/") + path;
     }
 
-    private void downloadAssets(VersionData.AssetIndex index) throws IOException {
+    private void downloadAssets(VersionData.AssetIndex index, InstallContext context) throws IOException {
         String indexName = index.id;
         String path = workDir + File.separator + "assets" + File.separator + "indexes" + File.separator + indexName + ".json";
         File indexFile = new File(path);
@@ -421,7 +514,7 @@ public class MinecraftInstaller {
         if (needsUpdate(indexFile, index.sha1)) {
             File indexParent = indexFile.getParentFile();
             if (indexParent != null) indexParent.mkdirs();
-            NetworkService.downloadFile(index.url, path, index.sha1, null);
+            NetworkService.downloadFile(index.url, path, index.sha1, null, context);
         }
 
         JsonObject rootJson;
@@ -440,9 +533,9 @@ public class MinecraftInstaller {
         int totalAssets = objects.size();
         final int[] currentAsset = {0};
         final int[] completedAssets = {0};
-        AtomicInteger errors = new AtomicInteger();
-        AtomicInteger consecutiveNetworkFailures = new AtomicInteger();
-        AtomicBoolean networkOffline = new AtomicBoolean(false);
+        AtomicInteger errors = context.getErrors();
+        AtomicInteger consecutiveNetworkFailures = context.getConsecutiveNetworkFailures();
+        AtomicBoolean networkOffline = context.getNetworkOffline();
         final long[] lastProgressAt = {0};
         final long[] lastConsoleUpdate = {0};
         long startedAt = System.currentTimeMillis();
@@ -455,9 +548,9 @@ public class MinecraftInstaller {
             long size = obj.has("size") ? obj.get("size").getAsLong() : 0;
 
             executor.execute(() -> {
-                if (shouldStop) return;
-                checkPause();
-                if (shouldStop || Thread.currentThread().isInterrupted()) return;
+                if (context.isCancelled()) return;
+                checkPause(context);
+                if (context.isCancelled() || Thread.currentThread().isInterrupted()) return;
                 
                 try {
                     String sub = hash.substring(0, 2);
@@ -468,7 +561,7 @@ public class MinecraftInstaller {
                         File objParent = objectFile.getParentFile();
                         if (objParent != null) objParent.mkdirs();
                         NetworkService.downloadFile(ASSETS_URL + sub + "/" + hash,
-                                objectFile.getAbsolutePath(), hash, null);
+                            objectFile.getAbsolutePath(), hash, null, context);
                         downloaded = true;
                     }
 
@@ -495,7 +588,7 @@ public class MinecraftInstaller {
                         completedAssets[0]++;
                         long now = System.currentTimeMillis();
                         if (now - lastProgressAt[0] >= 100 || currentAsset[0] == totalAssets) {
-                            reportProgress(LanguageStrings.get("progress.syncing.assets"), currentAsset[0], totalAssets);
+                            reportProgress(context, LanguageStrings.get("progress.syncing.assets"), currentAsset[0], totalAssets);
                             lastProgressAt[0] = now;
                         }
                         if (now - lastConsoleUpdate[0] >= 200 || completedAssets[0] == totalAssets) {
@@ -504,14 +597,14 @@ public class MinecraftInstaller {
                         }
                     }
                 } catch (Exception e) {
-                    if (!shouldStop) {
+                    if (!context.isCancelled()) {
                         errors.incrementAndGet();
                         if (isNetworkFailure(e)) {
                             int failures = consecutiveNetworkFailures.incrementAndGet();
                             if (failures >= 20 && networkOffline.compareAndSet(false, true)) {
                                 LogService.error("[MinecraftInstaller] Нет соединения с сетью: 20 подряд идущих ошибок ассетов");
                                 executor.shutdownNow();
-                                NetworkService.cancelActiveDownloads();
+                                NetworkService.cancelDownloads(context);
                             }
                         }
                         LogService.error("[MinecraftInstaller] Ошибка при загрузке ассета "
@@ -529,17 +622,17 @@ public class MinecraftInstaller {
             });
         }
 
-        waitForFinish(executor, LanguageStrings.get("progress.waiting.assets"));
+        waitForFinish(executor, LanguageStrings.get("progress.waiting.assets"), context);
         long seconds = (System.currentTimeMillis() - startedAt) / 1000;
         printConsoleProgress("Ассеты", completedAssets[0], totalAssets, startedAt);
         System.out.println();
         LogService.info("[MinecraftInstaller] Итог загрузки ассетов: ок=" + currentAsset[0]
                 + ", ошибок=" + errors.get() + ", " + seconds + " с");
-        if (!shouldStop) {
+        if (!context.isCancelled()) {
             syncMappedResourcesForInstances();
         }
-        if (!shouldStop && networkOffline.get()) throw new IOException("Нет соединения с сетью");
-        if (!shouldStop && errors.get() > 0) throw new IOException("Не скачано ассетов: " + errors.get());
+        if (!context.isCancelled() && networkOffline.get()) throw new IOException("Нет соединения с сетью");
+        if (!context.isCancelled() && errors.get() > 0) throw new IOException("Не скачано ассетов: " + errors.get());
     }
 
     // --- JAVA RUNTIME MANAGEMENT ---
@@ -587,23 +680,44 @@ public class MinecraftInstaller {
     }
 
     public int getRequiredJavaVersion(String mcVersion) {
-        if (mcVersion == null) return 8;
+        if (mcVersion == null || mcVersion.trim().isEmpty()) {
+            throw new IllegalStateException("Не удалось определить требуемую Java: версия Minecraft не указана");
+        }
 
         File jsonFile = new File(workDir, "versions" + File.separator + mcVersion + File.separator + mcVersion + ".json");
         if (jsonFile.exists()) {
             try (Reader reader = new FileReader(jsonFile)) {
                 VersionData data = gson.fromJson(reader, VersionData.class);
-                if (data != null && data.javaVersion != null) {
-                    int major = data.javaVersion.majorVersion;
-                    if (major == 16) return 17;
-                    if (major > 0) return major;
+                if (data != null && mcVersion.equals(data.id) && data.javaVersion != null) {
+                    int normalized = normalizeJavaVersion(data.javaVersion.majorVersion);
+                    if (normalized > 0) return normalized;
                 }
             } catch (Exception e) {
-                LogService.warn("[MinecraftInstaller] Не удалось прочитать javaVersion из JSON: " + e.getMessage());
+                LogService.warn("[MinecraftInstaller] Не удалось прочитать javaVersion из JSON; версия Java будет определена по версии Minecraft: " + e.getMessage());
             }
-            return 8;
         }
 
+        return getRequiredJavaVersionFromMinecraftVersion(mcVersion);
+    }
+
+    public int getRequiredJavaVersion(String mcVersion, VersionData versionData) {
+        if (versionData != null && mcVersion != null && mcVersion.equals(versionData.id)
+                && versionData.javaVersion != null) {
+            int normalized = normalizeJavaVersion(versionData.javaVersion.majorVersion);
+            if (normalized > 0) return normalized;
+        }
+        return getRequiredJavaVersionFromMinecraftVersion(mcVersion);
+    }
+
+    private int normalizeJavaVersion(int major) {
+        if (major == 16) return 17;
+        return Math.max(0, major);
+    }
+
+    private int getRequiredJavaVersionFromMinecraftVersion(String mcVersion) {
+        if (mcVersion == null || mcVersion.trim().isEmpty()) {
+            throw new IllegalStateException("Не удалось определить требуемую Java: версия Minecraft не указана");
+        }
         if (mcVersion.startsWith("a") || mcVersion.startsWith("b") || mcVersion.startsWith("c") || mcVersion.contains("inf-")) {
             return 8;
         }
@@ -625,8 +739,12 @@ public class MinecraftInstaller {
                     if (minor >= 17) return 17;
                 }
             }
-        } catch (Exception ignored) {}
-        return 8;
+        } catch (Exception ignored) {
+            throw new IllegalStateException("Не удалось определить требуемую Java для Minecraft " + mcVersion
+                + ": отсутствуют валидные метаданные версии");
+        }
+        throw new IllegalStateException("Не удалось определить требуемую Java для Minecraft " + mcVersion
+            + ": отсутствуют валидные метаданные версии");
     }
 
     // --- NATIVES EXTRACTION & CLASSPATH ---
@@ -757,19 +875,20 @@ public class MinecraftInstaller {
 
     // --- HELPER METHODS ---
 
-    private void reportProgress(String stage, int current, int total) {
-        if (listener != null) {
-            listener.onProgress(stage, current, total, totalBytesDownloaded);
+    private void reportProgress(InstallContext context, String stage, int current, int total) {
+        ProgressListener operationListener = context.getListener();
+        if (operationListener != null) {
+            operationListener.onProgress(stage, current, total, context.getTotalBytesDownloaded());
         }
     }
 
-    private void waitForFinish(ExecutorService executor, String label) {
+    private void waitForFinish(ExecutorService executor, String label, InstallContext context) {
         executor.shutdown();
         try {
             while (!executor.isTerminated()) {
-                if (shouldStop) {
+                if (context.isCancelled()) {
                     executor.shutdownNow();
-                    NetworkService.cancelActiveDownloads();
+                    NetworkService.cancelDownloads(context);
                     if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
                         LogService.warn("[MinecraftInstaller] Некоторые потоки загрузки завершаются после отмены");
                     }
@@ -781,7 +900,7 @@ public class MinecraftInstaller {
         } catch (InterruptedException e) {
             LogService.error("[MinecraftInstaller] Прерывание при ожидании завершения потоков", e);
             executor.shutdownNow();
-            NetworkService.cancelActiveDownloads();
+            cancel(context);
             Thread.currentThread().interrupt();
         }
     }
@@ -855,9 +974,7 @@ public class MinecraftInstaller {
     }
 
     public void resetForRetry() {
-        this.shouldStop = false;
-        this.isPaused = false;
-        this.totalBytesDownloaded = 0;
+        // Each retry receives a new InstallContext; no singleton state needs resetting.
     }
 
     private void printConsoleProgress(String stage, int current, int total, long startedAt) {

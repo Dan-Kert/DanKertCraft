@@ -102,7 +102,7 @@ public class GameLauncher {
         try (java.io.Reader reader = new java.io.FileReader(jsonFile)) {
             data = gson.fromJson(reader, VersionData.class);
         }
-        if (data == null || !areLibrariesAvailable(data, installer)) return null;
+        if (data == null || !mcVersion.equals(data.id) || !areLibrariesAvailable(data, installer)) return null;
 
         if (data.assetIndex != null && data.assetIndex.id != null) {
             File index = new File(workDir, "assets/indexes/" + data.assetIndex.id + ".json");
@@ -165,6 +165,14 @@ public class GameLauncher {
 
     // Добавляем возможность принимать ProgressListener, если хотим видеть прогресс запуска
     public Process launch(String instanceName, String ram, String username, ProgressListener listener) throws Exception {
+        MinecraftInstaller installer = MinecraftInstaller.getInstance(workDir);
+        return launch(instanceName, ram, username, listener, installer.newContext(listener));
+    }
+
+    public Process launch(String instanceName, String ram, String username, ProgressListener listener,
+                          InstallContext installContext) throws Exception {
+        if (installContext == null) installContext = MinecraftInstaller.getInstance(workDir).newContext(listener);
+        installContext.setListener(listener);
         // Windows-specific: проверяем архитектуру системы
         String osName = System.getProperty("os.name").toLowerCase();
         String osArch = System.getProperty("os.arch").toLowerCase();
@@ -201,19 +209,21 @@ public class GameLauncher {
         FabricManager fabric = new FabricManager(workDir);
         boolean isFabric = instanceName.contains("-fabric");
 
-        int selectedJavaVersion;
         boolean useSystemJava = javaVersion != null && javaVersion.equalsIgnoreCase("System");
-        if (javaVersion != null && !javaVersion.isEmpty()
-                && !javaVersion.equalsIgnoreCase("Auto")
-                && !useSystemJava) {
+        boolean automaticJava = javaVersion == null || javaVersion.trim().isEmpty()
+                || javaVersion.equalsIgnoreCase("Auto");
+        int selectedJavaVersion = 0;
+        if (!automaticJava && !useSystemJava) {
             String digits = javaVersion.replaceAll("[^0-9]", "");
-            selectedJavaVersion = digits.isEmpty() ? installer.getRequiredJavaVersion(mcVersion) : Integer.parseInt(digits);
-        } else {
-            selectedJavaVersion = installer.getRequiredJavaVersion(mcVersion);
+            if (digits.isEmpty()) {
+                automaticJava = true;
+            } else {
+                selectedJavaVersion = Integer.parseInt(digits);
+            }
         }
         boolean forceJava8 = (mcVersion.startsWith("1.0") || mcVersion.startsWith("a")
                 || mcVersion.startsWith("b") || mcVersion.startsWith("c"))
-                && (javaVersion == null || javaVersion.isEmpty() || javaVersion.equalsIgnoreCase("Auto"));
+                && automaticJava;
 
         VersionData vanillaData = null;
         VersionData launchData = null;
@@ -229,6 +239,9 @@ public class GameLauncher {
                 }
             } catch (Exception e) {
                 LogService.warn("[GameLauncher] Быстрый запуск недоступен: " + e.getMessage());
+            }
+            if (fastLaunch && automaticJava) {
+                selectedJavaVersion = installer.getRequiredJavaVersion(mcVersion, vanillaData);
             }
             if (fastLaunch && !useSystemJava) {
                 String executableName = osName.contains("win") ? "java.exe" : "java";
@@ -256,8 +269,11 @@ public class GameLauncher {
                 LogService.info("[GameLauncher] Докачка файлов: выполняется обычная проверка и загрузка недостающих файлов");
             }
             try {
-                vanillaData = installer.prepare(mcVersion, javaVersion, listener);
+                vanillaData = installer.prepare(mcVersion, javaVersion, listener, installContext);
             } catch (Exception e) {
+                if (installContext.isCancelled()) {
+                    throw new java.util.concurrent.CancellationException("Подготовка запуска отменена");
+                }
                 LogService.error("[GameLauncher] Не удалось загрузить файлы: " + e.getMessage());
                 File jsonFile = new File(workDir, "versions/" + mcVersion + "/" + mcVersion + ".json");
                 if (jsonFile.exists()) {
@@ -269,6 +285,15 @@ public class GameLauncher {
                     throw new Exception("Файлы игры не найдены и не удалось загрузить их из интернета");
                 }
             }
+            if (automaticJava) {
+                selectedJavaVersion = installer.getRequiredJavaVersion(mcVersion, vanillaData);
+                LogService.info("[GameLauncher] Требуется Java " + selectedJavaVersion
+                        + " по проверенному JSON Minecraft " + mcVersion);
+            }
+        }
+
+        if (!useSystemJava && selectedJavaVersion <= 0) {
+            throw new Exception("Не удалось определить требуемую Java для Minecraft " + mcVersion);
         }
 
         String javaExec;
@@ -329,7 +354,7 @@ public class GameLauncher {
                 if (listener != null) listener.onProgress("Загрузка Fabric", 50, 100, 0);
                 String pinnedLoader = instanceJson != null && instanceJson.has("fabricLoader")
                         ? instanceJson.get("fabricLoader").getAsString() : null;
-                launchData = fabric.prepare(mcVersion, pinnedLoader, instanceName);
+                launchData = fabric.prepare(mcVersion, pinnedLoader, instanceName, installContext);
             }
             fullClasspath = mergeFabricClasspath(fullClasspath, installer.getLibrariesPaths(launchData));
         } else {
@@ -520,6 +545,9 @@ public class GameLauncher {
         }
 
         try {
+            if (installContext.isCancelled() || Thread.currentThread().isInterrupted()) {
+                throw new java.util.concurrent.CancellationException("Запуск отменён");
+            }
             Process gameProcess = pb.start();
             
             LogService.info("[GameLauncher] ✅ Процесс Java запущен успешно (PID: " + gameProcess.pid() + ")");

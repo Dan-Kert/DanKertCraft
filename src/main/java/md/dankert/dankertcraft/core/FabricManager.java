@@ -74,10 +74,16 @@ public class FabricManager {
      * и скачать специфичные для него библиотеки.
      */
     public VersionData prepare(String mcVersion) throws IOException {
-        return prepare(mcVersion, null, null);
+        return prepare(mcVersion, null, null, MinecraftInstaller.getInstance(workDir).newContext(null));
     }
 
     public VersionData prepare(String mcVersion, String requestedLoaderVersion, String instanceName) throws IOException {
+        return prepare(mcVersion, requestedLoaderVersion, instanceName,
+                MinecraftInstaller.getInstance(workDir).newContext(null));
+    }
+
+    public VersionData prepare(String mcVersion, String requestedLoaderVersion, String instanceName,
+                               InstallContext context) throws IOException {
         if (!isSupported(mcVersion)) {
             throw new RuntimeException("Fabric не поддерживает версии старше 1.14");
         }
@@ -107,7 +113,7 @@ public class FabricManager {
 
         if (loaderVer == null || loaderVer.isEmpty()) {
             String loaderMetaUrl = "https://meta.fabricmc.net/v2/versions/loader/" + mcVersion;
-            String loaderMetaJson = NetworkService.downloadToString(loaderMetaUrl);
+            String loaderMetaJson = NetworkService.downloadToString(loaderMetaUrl, context);
             JsonArray loaders = gson.fromJson(loaderMetaJson, JsonArray.class);
 
             if (loaders == null || loaders.size() == 0) {
@@ -126,7 +132,7 @@ public class FabricManager {
         String profileUrl = "https://meta.fabricmc.net/v2/versions/loader/" +
                 mcVersion + "/" + loaderVer + "/profile/json";
 
-        String profileJson = NetworkService.downloadToString(profileUrl);
+        String profileJson = NetworkService.downloadToString(profileUrl, context);
         VersionData fabricData = gson.fromJson(profileJson, VersionData.class);
         if (fabricData == null) throw new IOException("Пустой Fabric profile для loader " + loaderVer);
         if (fabricData.inheritsFrom != null && !mcVersion.equals(fabricData.inheritsFrom)) {
@@ -141,7 +147,7 @@ public class FabricManager {
 
         // 3. Скачиваем библиотеки Fabric (интермедиар, лоадер и т.д.)
         LogService.info("[Fabric] Скачивание библиотек Fabric...");
-        MinecraftInstaller.getInstance(workDir).downloadLibraries(fabricData);
+        MinecraftInstaller.getInstance(workDir).downloadLibraries(fabricData, context);
 
         return fabricData;
     }

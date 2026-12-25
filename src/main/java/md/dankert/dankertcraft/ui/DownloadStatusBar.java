@@ -1,7 +1,6 @@
 package md.dankert.dankertcraft.ui;
 
 import javafx.application.Platform;
-import md.dankert.dankertcraft.utils.LogService;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
@@ -11,9 +10,7 @@ import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.*;
 import javafx.stage.Stage;
 import javafx.util.Duration;
-import md.dankert.dankertcraft.utils.SystemContext;
 import md.dankert.dankertcraft.utils.LanguageStrings;
-import java.io.File;
 
 public class DownloadStatusBar extends HBox {
     private final ProgressBar progressBar = new ProgressBar();
@@ -202,7 +199,6 @@ logArea.setStyle("-fx-control-inner-background: " + Themes.Colors.BG_SECONDARY +
                 DownloadTask downloadTask = (DownloadTask) task;
                 downloadTask.cancelDownload();
                 downloadTask.cancel(true);
-                deletePartialDownloads();
             } else {
                 task.cancel();
             }
@@ -294,22 +290,6 @@ logArea.setStyle("-fx-control-inner-background: " + Themes.Colors.BG_SECONDARY +
         closeErrorBtn.setManaged(false);
         this.setStyle("-fx-background-color: #0d1117; -fx-border-color: #333; -fx-border-width: 1 0 0 0;");
         this.setOpacity(1.0);
-    }
-
-    private void deletePartialDownloads() {
-        String workDir = SystemContext.getWorkingDirectory();
-        new Thread(() -> {
-            try {
-                File tempDir = new File(workDir);
-                File[] tempFiles = tempDir.listFiles((dir, name) -> name.startsWith("java_temp") && name.endsWith(".tar.gz"));
-                if (tempFiles != null) {
-                    for (File f : tempFiles) f.delete();
-                }
-                LogService.info("[StatusBar] Временные файлы Java удалены");
-            } catch (Exception e) {
-                LogService.error("[StatusBar] Ошибка при удалении временных файлов: " + e.getMessage());
-            }
-        }).start();
     }
 
     // Форматируем метку файлов/байт и ETA, если возможно
