@@ -34,4 +34,4 @@ tmp/
 Thumbs.db
 
 # Ignore generated output folder used during builds
-out_build/
+out_build/dependency-reduced-pom.xml
