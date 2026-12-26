@@ -8,7 +8,14 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryNotEmptyException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Set;
@@ -78,7 +85,7 @@ public final class NetworkService {
         try {
             for (int attempt = 1; attempt <= 3; attempt++) {
                 if (Thread.currentThread().isInterrupted() || isCancelled(token)) {
-                    throw new IOException("Загрузка прервана");
+                    throw new CancelledIOException("Загрузка прервана");
                 }
                 try {
                     downloadAttempt(url, destinationPath, partPath, expectedHash, hashAlgorithm, listener, token);
@@ -86,15 +93,25 @@ public final class NetworkService {
                 } catch (IOException e) {
                     lastError = e;
                     Files.deleteIfExists(partPath);
-                    if (!isRetryable(e) || attempt == 3) throw e;
+                    if (!isRetryable(e, token) || attempt == 3) throw e;
                     long delaySeconds = 1L << (attempt - 1);
                     LogService.warn("[NetworkService] Ошибка загрузки, повтор через "
                             + delaySeconds + " с: " + e.getMessage());
-                    try {
-                        Thread.sleep(delaySeconds * 1000L);
-                    } catch (InterruptedException interrupted) {
-                        Thread.currentThread().interrupt();
-                        throw new IOException("Загрузка прервана", interrupted);
+                    long delayMillis = delaySeconds * 1000L;
+                    long deadline = System.nanoTime() + delayMillis * 1_000_000L;
+                    while (System.nanoTime() < deadline) {
+                        if (Thread.currentThread().isInterrupted() || isCancelled(token)) {
+                            throw new CancelledIOException("Загрузка прервана");
+                        }
+                        long remainingMillis = (deadline - System.nanoTime()) / 1_000_000L;
+                        if (remainingMillis > 0) {
+                            try {
+                                Thread.sleep(Math.min(100L, remainingMillis));
+                            } catch (InterruptedException interrupted) {
+                                Thread.currentThread().interrupt();
+                                throw new CancelledIOException("Загрузка прервана");
+                            }
+                        }
                     }
                 }
             }
@@ -144,7 +161,7 @@ public final class NetworkService {
                     int count;
                     while ((count = input.read(buffer)) != -1) {
                         if (Thread.currentThread().isInterrupted() || isCancelled(token)) {
-                            throw new IOException("Загрузка прервана");
+                            throw new CancelledIOException("Загрузка прервана");
                         }
                         output.write(buffer, 0, count);
                         downloaded += count;
@@ -164,16 +181,7 @@ public final class NetworkService {
                                 + expectedHash + ", получено " + actual);
                     }
                 }
-                try {
-                    Files.move(partPath, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                } catch (IOException atomicMoveError) {
-                    try {
-                        Files.move(partPath, destination, StandardCopyOption.REPLACE_EXISTING);
-                    } catch (IOException fallbackMoveError) {
-                        fallbackMoveError.addSuppressed(atomicMoveError);
-                        throw fallbackMoveError;
-                    }
-                }
+                moveWithWindowsRetry(partPath, destination, token);
                 return;
             }
         } finally {
@@ -205,8 +213,12 @@ public final class NetworkService {
         return token != null && token.isCancelled();
     }
 
-    private static boolean isRetryable(IOException error) {
-        if (Thread.currentThread().isInterrupted() || error instanceof HashMismatchIOException) return false;
+    private static boolean isRetryable(IOException error, CancellationToken token) {
+        if (error instanceof CancelledIOException
+                || isCancelled(token)
+                || Thread.currentThread().isInterrupted()
+                || error instanceof HashMismatchIOException
+                || (error.getMessage() != null && error.getMessage().contains("Загрузка прервана"))) return false;
         if (error instanceof HttpStatusIOException) {
             int code = ((HttpStatusIOException) error).statusCode;
             return code == 429 || code >= 500 && code <= 599;
@@ -221,6 +233,11 @@ public final class NetworkService {
 
     private static final class HashMismatchIOException extends IOException {
         private HashMismatchIOException(String message) { super(message); }
+    }
+
+    public static final class CancelledIOException extends IOException {
+        public CancelledIOException(String message) { super(message); }
+        public CancelledIOException(String message, Throwable cause) { super(message, cause); }
     }
 
     public static String downloadToString(String url) throws IOException {
@@ -251,7 +268,7 @@ public final class NetworkService {
                 byte[] buffer = new byte[8192];
                 int count;
                 while ((count = input.read(buffer)) != -1) {
-                    if (Thread.currentThread().isInterrupted() || isCancelled(token)) throw new IOException("Загрузка прервана");
+                    if (Thread.currentThread().isInterrupted() || isCancelled(token)) throw new CancelledIOException("Загрузка прервана");
                     output.write(buffer, 0, count);
                 }
                 return output.toByteArray();
@@ -316,5 +333,43 @@ public final class NetworkService {
             LogService.error("[NetworkService] Ошибка при проверке целостности: " + e.getMessage());
             return false;
         }
+    }
+
+    private static void moveWithWindowsRetry(Path source, Path destination, CancellationToken token) throws IOException {
+        IOException lastError = null;
+        for (int attempt = 1; attempt <= 5; attempt++) {
+            if (Thread.currentThread().isInterrupted() || isCancelled(token)) {
+                throw new CancelledIOException("Загрузка прервана");
+            }
+            try {
+                try {
+                    Files.move(source, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } catch (IOException atomicError) {
+                    Files.move(source, destination, StandardCopyOption.REPLACE_EXISTING);
+                }
+                return;
+            } catch (IOException error) {
+                lastError = error;
+                if (!isRetryableMoveError(error)
+                        || attempt == 5) throw error;
+                try {
+                    Thread.sleep(300L);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new CancelledIOException("Загрузка прервана");
+                }
+            }
+        }
+        throw lastError;
+    }
+
+    private static boolean isRetryableMoveError(IOException error) {
+        if (error instanceof AccessDeniedException) return true;
+        if (error instanceof NoSuchFileException
+                || error instanceof FileAlreadyExistsException
+                || error instanceof DirectoryNotEmptyException
+                || error instanceof NotDirectoryException
+                || error instanceof AtomicMoveNotSupportedException) return false;
+        return error instanceof FileSystemException;
     }
 }

@@ -425,6 +425,21 @@ public class LauncherUI extends Application {
     }
 
     private void cleanupIncompleteInstances() {
+        String osName = System.getProperty("os.name", "").toLowerCase();
+        if (osName.contains("win")) {
+            File workDirectory = new File(workDir);
+            String absolutePath = workDirectory.getAbsolutePath();
+            if (absolutePath.length() > 120) {
+                LogService.warn("[LauncherUI] Папка данных слишком глубоко, возможны ошибки Windows (лимит 260 символов)");
+            }
+            for (int i = 0; i < absolutePath.length(); i++) {
+                if (absolutePath.charAt(i) > 127) {
+                    LogService.info("[LauncherUI] Путь папки данных содержит символы вне ASCII: " + absolutePath);
+                    break;
+                }
+            }
+        }
+
         File instancesDir = new File(workDir, "instances");
         if (!instancesDir.exists()) instancesDir.mkdirs();
         File[] folders = instancesDir.listFiles(File::isDirectory);
@@ -432,10 +447,27 @@ public class LauncherUI extends Application {
 
         for (File folder : folders) {
             if (!InstanceConfigHelper.isInstalled(workDir, folder.getName())) {
-                md.dankert.dankertcraft.utils.SystemContext.deleteDirectory(folder);
-                LogService.info("[LauncherUI] Удалена недоустановленная сборка " + folder.getName());
+                if (containsUserData(folder)) {
+                    LogService.warn("[LauncherUI] Недоустановленная сборка " + folder.getName()
+                            + " содержит пользовательские данные, пропуск");
+                } else {
+                    md.dankert.dankertcraft.utils.SystemContext.deleteDirectory(folder);
+                    LogService.info("[LauncherUI] Удалена недоустановленная сборка " + folder.getName());
+                }
             }
         }
+    }
+
+    private boolean containsUserData(File instanceDir) {
+        String[] names = {"saves", "mods", "resourcepacks", "screenshots"};
+        for (String name : names) {
+            File folder = new File(instanceDir, name);
+            if (folder.isDirectory()) {
+                File[] children = folder.listFiles();
+                if (children != null && children.length > 0) return true;
+            }
+        }
+        return false;
     }
 
     private void updateRecentList() {

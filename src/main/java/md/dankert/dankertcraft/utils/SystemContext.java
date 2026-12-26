@@ -5,6 +5,10 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
@@ -193,17 +197,54 @@ public class SystemContext {
         }).start();
     }
 
+    public static boolean deleteDirectory(Path directory) {
+        if (directory == null || !Files.exists(directory)) return true;
+        try {
+            Files.walkFileTree(directory, java.util.EnumSet.noneOf(java.nio.file.FileVisitOption.class),
+                    Integer.MAX_VALUE, new SimpleFileVisitor<Path>() {
+                        @Override public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                            if (!deleteWithRetry(file.toFile())) throw new DirectoryDeleteException(file);
+                            return FileVisitResult.CONTINUE;
+                        }
+                        @Override public FileVisitResult postVisitDirectory(Path dir, IOException error) throws IOException {
+                            if (error != null) throw error;
+                            if (!deleteWithRetry(dir.toFile())) throw new DirectoryDeleteException(dir);
+                            return FileVisitResult.CONTINUE;
+                        }
+                    });
+            return true;
+        } catch (IOException | RuntimeException error) {
+            LogService.warn("[SystemContext] Не удалось удалить " + directory.toAbsolutePath()
+                    + ": " + error.getMessage());
+            return false;
+        }
+    }
+
     public static void deleteDirectory(File directory) {
-        if (directory == null || !directory.exists()) return;
-        File[] files = directory.listFiles();
-        if (files != null) {
-            for (File file : files) {
-                if (file == null) continue;
-                if (file.isDirectory()) deleteDirectory(file);
-                else file.delete();
+        if (directory != null) deleteDirectory(directory.toPath());
+    }
+
+    private static boolean deleteWithRetry(File file) {
+        for (int attempt = 1; attempt <= 5; attempt++) {
+            try {
+                file.setWritable(true);
+                Files.deleteIfExists(file.toPath());
+                return true;
+            } catch (IOException | RuntimeException error) {
+                if (attempt == 5) return false;
+                try {
+                    Thread.sleep(200L);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
             }
         }
-        directory.delete();
+        return false;
+    }
+
+    private static final class DirectoryDeleteException extends RuntimeException {
+        private DirectoryDeleteException(Path path) { super(path.toString()); }
     }
 
     // --- Autorun / Shortcuts (moved from OSSettings) ---

@@ -10,7 +10,14 @@ import md.dankert.dankertcraft.utils.NetworkService;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryNotEmptyException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.NotDirectoryException;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.ArrayList;
@@ -28,8 +35,6 @@ import java.util.concurrent.locks.ReentrantLock;
  */
 public class JavaService {
     private static final ConcurrentHashMap<Integer, ReentrantLock> INSTALL_LOCKS = new ConcurrentHashMap<>();
-    private static final ReentrantLock INSTALL_SERIAL_LOCK = new ReentrantLock();
-
     private final String workDir;
 
     public JavaService(String workDir) {
@@ -59,8 +64,12 @@ public class JavaService {
 
     public String installJavaRuntime(int version) throws IOException {
         ReentrantLock lock = INSTALL_LOCKS.computeIfAbsent(version, ignored -> new ReentrantLock());
-        lock.lock();
-        INSTALL_SERIAL_LOCK.lock();
+        try {
+            lock.lockInterruptibly();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Установка Java прервана", interrupted);
+        }
         try {
             File runtimeDir = new File(workDir, "runtime");
             Files.createDirectories(runtimeDir.toPath());
@@ -93,7 +102,6 @@ public class JavaService {
             }
             return javaBin.getAbsolutePath();
         } finally {
-            INSTALL_SERIAL_LOCK.unlock();
             lock.unlock();
         }
     }
@@ -139,7 +147,7 @@ public class JavaService {
 
                     SystemContext.deleteDirectory(targetDir);
                     if (targetDir.exists()) throw new IOException("Не удалось заменить старую Java " + targetDir.getAbsolutePath());
-                    Files.move(tempDir.toPath(), targetDir.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                    moveDirectoryWithRetry(tempDir, targetDir);
                     Files.write(new File(targetDir, ".installed-ok").toPath(), new byte[0]);
                     LogService.info("[JavaService] Java " + version + " установлена из " + source.name);
                     return;
@@ -506,7 +514,7 @@ public class JavaService {
         return false;
     }
 
-    // УДАЛЕНО getCommonLibraryPaths - копирование файлов из системной Java вызывает крах! 
+    // УДАЛЕНО getCommonLibraryPaths - копирование файлов из системной Java вызывает крах!
 
     private static boolean ensureConfig(String javaLibDir, String configName) {
         File libDir = new File(javaLibDir);
@@ -721,5 +729,37 @@ public class JavaService {
         for (File file : files) {
             if (file.isFile()) SystemContext.makeExecutable(file);
         }
+    }
+
+    private void moveDirectoryWithRetry(File source, File destination) throws IOException {
+        IOException lastError = null;
+        for (int attempt = 1; attempt <= 5; attempt++) {
+            checkInstallCancelled();
+            try {
+                Files.move(source.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                return;
+            } catch (IOException error) {
+                lastError = error;
+                if (!isRetryableMoveError(error)
+                        || attempt == 5) throw error;
+                try {
+                    Thread.sleep(300L);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("Установка Java прервана", interrupted);
+                }
+            }
+        }
+        throw lastError;
+    }
+
+    private boolean isRetryableMoveError(IOException error) {
+        if (error instanceof AccessDeniedException) return true;
+        if (error instanceof NoSuchFileException
+                || error instanceof FileAlreadyExistsException
+                || error instanceof DirectoryNotEmptyException
+                || error instanceof NotDirectoryException
+                || error instanceof AtomicMoveNotSupportedException) return false;
+        return error instanceof FileSystemException;
     }
 }

@@ -24,6 +24,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -281,10 +282,33 @@ public class InstallWindow {
             instanceDir.mkdirs();
 
             // сохраняем выбранную версию Java (или "Auto").
-            String initialJson = String.format("{\"version\":\"%s\",\"type\":\"%s\",\"javaPath\":\"%s\",\"ram\":\"%s\",\"username\":\"%s\",\"downloaded\":false}",
-                    ver, installCategory, java == null || java.isEmpty() ? "Auto" : java, ram, nick);
-            Files.writeString(new File(instanceDir, "instance.json").toPath(), initialJson);
+            JsonObject initialJson = new JsonObject();
+            File instanceConfigFile = new File(instanceDir, "instance.json");
+            if (instanceConfigFile.isFile()) {
+                try {
+                    JsonObject existing = new Gson().fromJson(Files.readString(instanceConfigFile.toPath(), StandardCharsets.UTF_8), JsonObject.class);
+                    if (existing != null) {
+                        if ((ram == null || ram.trim().isEmpty())
+                                && existing.has("ram") && existing.get("ram").isJsonPrimitive()) {
+                            ram = existing.get("ram").getAsString();
+                        }
+                        if ((nick == null || nick.trim().isEmpty())
+                                && existing.has("username") && existing.get("username").isJsonPrimitive()) {
+                            nick = existing.get("username").getAsString();
+                        }
+                    }
+                } catch (Exception ignored) { }
+            }
+            initialJson.addProperty("version", ver);
+            initialJson.addProperty("type", installCategory);
+            initialJson.addProperty("javaPath", java == null || java.isEmpty() ? "Auto" : java);
+            initialJson.addProperty("ram", ram);
+            initialJson.addProperty("username", nick);
+            initialJson.addProperty("downloaded", false);
+            Files.writeString(instanceConfigFile.toPath(), new Gson().toJson(initialJson), StandardCharsets.UTF_8);
 
+            final String effectiveRam = ram;
+            final String effectiveNick = nick;
             md.dankert.dankertcraft.config.ConfigManager.getInstance().setUsername(nick);
             // Не обновляем грид сейчас — иконка должна появиться только после успешного завершения загрузки
             
@@ -306,19 +330,19 @@ public class InstallWindow {
                         finalJson.addProperty("version", ver);
                         finalJson.addProperty("type", installCategory);
                         finalJson.addProperty("javaPath", finalJavaValue);
-                        if (ram != null && !ram.trim().isEmpty()) finalJson.addProperty("ram", ram);
-                        if (nick != null && !nick.trim().isEmpty()) finalJson.addProperty("username", nick.trim());
+                        if (effectiveRam != null) finalJson.addProperty("ram", effectiveRam);
+                        if (effectiveNick != null) finalJson.addProperty("username", effectiveNick.trim());
                         if (installIcon != null && !installIcon.isEmpty()) finalJson.addProperty("icon", installIcon);
                         File instanceConfigFile = new File(instanceDir, "instance.json");
                         if (type == md.dankert.dankertcraft.core.MinecraftInstaller.InstallType.FABRIC
                                 && instanceConfigFile.isFile()) {
-                            JsonObject existingConfig = new Gson().fromJson(Files.readString(instanceConfigFile.toPath()), JsonObject.class);
+                            JsonObject existingConfig = new Gson().fromJson(Files.readString(instanceConfigFile.toPath(), StandardCharsets.UTF_8), JsonObject.class);
                             if (existingConfig != null && existingConfig.has("fabricLoader")) {
                                 finalJson.add("fabricLoader", existingConfig.get("fabricLoader"));
                             }
                         }
                         finalJson.addProperty("downloaded", true);
-                        Files.writeString(instanceConfigFile.toPath(), new Gson().toJson(finalJson));
+                        Files.writeString(instanceConfigFile.toPath(), new Gson().toJson(finalJson), StandardCharsets.UTF_8);
 
                         // После успешного завершения установки — обновим грид чтобы иконка появилась
                         Platform.runLater(() -> launcherUI.refreshGamesGrid());
@@ -347,7 +371,7 @@ public class InstallWindow {
                 }).start();
             });
             Runnable retryInstallation = () -> {
-                startInstallation(ver, name, nick, ram, java, installCategory, installIcon);
+                startInstallation(ver, name, effectiveNick, effectiveRam, java, installCategory, installIcon);
             };
             Runnable closeFailedInstallation = () -> {
                 new Thread(() -> {

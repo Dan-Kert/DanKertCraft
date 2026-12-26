@@ -23,6 +23,24 @@ public class GameLauncher {
     private final String workDir;
     private final Gson gson = new Gson();
 
+    private int detectJavaMajorVersion(String javaExec) {
+        Process process = null;
+        try {
+            process = new ProcessBuilder(javaExec, "-version").redirectErrorStream(true).start();
+            byte[] output = process.getInputStream().readAllBytes();
+            if (!process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                return 0;
+            }
+            Matcher matcher = Pattern.compile("version \\\"(?:1\\.)?(\\d+)").matcher(new String(output, StandardCharsets.UTF_8));
+            return matcher.find() ? Integer.parseInt(matcher.group(1)) : 0;
+        } catch (Exception error) {
+            if (process != null) process.destroyForcibly();
+            LogService.warn("[GameLauncher] Не удалось определить версию выбранной Java: " + error.getMessage());
+            return 0;
+        }
+    }
+
     private static class MemorySetting {
         private final long megabytes;
         private final String xmxArgument;
@@ -276,13 +294,27 @@ public class GameLauncher {
                 }
                 LogService.error("[GameLauncher] Не удалось загрузить файлы: " + e.getMessage());
                 File jsonFile = new File(workDir, "versions/" + mcVersion + "/" + mcVersion + ".json");
-                if (jsonFile.exists()) {
-                    try (java.io.Reader reader = new java.io.FileReader(jsonFile)) {
-                        vanillaData = gson.fromJson(reader, VersionData.class);
-                        LogService.info("[GameLauncher] Используем локальные файлы для " + mcVersion);
-                    }
-                } else {
+                if (!jsonFile.isFile()) {
                     throw new Exception("Файлы игры не найдены и не удалось загрузить их из интернета");
+                }
+                try (java.io.Reader reader = new java.io.FileReader(jsonFile)) {
+                    vanillaData = gson.fromJson(reader, VersionData.class);
+                    if (vanillaData == null || !mcVersion.equals(vanillaData.id)) {
+                        throw new Exception("Не удалось докачать файлы игры: локальный JSON не соответствует версии " + mcVersion
+                                + ". Проверьте интернет и повторите");
+                    }
+                    if (!areLibrariesAvailable(vanillaData, installer)) {
+                        throw new Exception("Не удалось докачать файлы игры: отсутствуют необходимые библиотеки. Проверьте интернет и повторите");
+                    }
+                    File fallbackClientJar = new File(workDir, "versions/" + mcVersion + "/" + mcVersion + ".jar");
+                    if (!fallbackClientJar.isFile()) {
+                        throw new Exception("Не удалось докачать файлы игры: отсутствует client jar. Проверьте интернет и повторите");
+                    }
+                    if (vanillaData.assetIndex != null && vanillaData.assetIndex.id != null
+                            && !new File(workDir, "assets/indexes/" + vanillaData.assetIndex.id + ".json").isFile()) {
+                        throw new Exception("Не удалось докачать файлы игры: отсутствует индекс ресурсов. Проверьте интернет и повторите");
+                    }
+                    LogService.warn("[GameLauncher] prepare не удалось, локальные файлы проверки пройдены; используется запасной запуск для " + mcVersion);
                 }
             }
             if (automaticJava) {
@@ -468,8 +500,57 @@ public class GameLauncher {
 
         cmd.addAll(gameArguments);
 
+        boolean usedJava8ClasspathEnvironment = false;
+        if (isWindows) {
+            int commandLength = 0;
+            for (String arg : cmd) commandLength += arg.length();
+            commandLength += Math.max(0, cmd.size() - 1);
+            if (commandLength > 30000) {
+                int classpathIndex = cmd.indexOf("-cp");
+                if (classpathIndex >= 0 && classpathIndex + 1 < cmd.size()) {
+                    int launchJavaMajor = useSystemJava ? detectJavaMajorVersion(javaExec) : selectedJavaVersion;
+                    if (launchJavaMajor >= 9) {
+                        try {
+                            File launchArgs = new File(instanceDir, "launch.args");
+                            List<String> argFileEntries = new ArrayList<>(cmd.subList(1, classpathIndex + 2));
+                            StringBuilder argFile = new StringBuilder();
+                            for (String arg : argFileEntries) {
+                                argFile.append(arg == null ? "\"\"" :
+                                        (arg.indexOf(' ') >= 0 || arg.indexOf('\t') >= 0 || arg.indexOf('\\') >= 0
+                                                ? "\"" + arg.replace("\\", "\\\\") + "\"" : arg)).append(System.lineSeparator());
+                            }
+                            Files.writeString(launchArgs.toPath(), argFile.toString(), StandardCharsets.UTF_8);
+                            List<String> shortCmd = new ArrayList<>();
+                            shortCmd.add(javaExec);
+                            shortCmd.add("@" + launchArgs.getAbsolutePath());
+                            shortCmd.add(mainClass);
+                            shortCmd.addAll(gameArguments);
+                            cmd.clear();
+                            cmd.addAll(shortCmd);
+                            LogService.info("[GameLauncher] Windows: длинная команда, JVM-аргументы и classpath записаны в launch.args (Java " + launchJavaMajor + ")");
+                        } catch (IOException error) {
+                            throw new Exception("Не удалось создать launch.args для длинной команды Windows", error);
+                        }
+                    } else {
+                        List<String> shortCmd = new ArrayList<>();
+                        shortCmd.add(cmd.get(0));
+                        shortCmd.addAll(cmd.subList(1, classpathIndex));
+                        shortCmd.add(mainClass);
+                        shortCmd.addAll(gameArguments);
+                        cmd.clear();
+                        cmd.addAll(shortCmd);
+                        LogService.info("[GameLauncher] Windows: длинная команда, classpath передан через переменную CLASSPATH (Java 8)");
+                        usedJava8ClasspathEnvironment = true;
+                    }
+                }
+            }
+        }
+
         ProcessBuilder pb = new ProcessBuilder(cmd);
         pb.directory(instanceDir);
+        if (usedJava8ClasspathEnvironment) {
+            pb.environment().put("CLASSPATH", String.join(File.pathSeparator, fullClasspath));
+        }
         // объединяем stderr и stdout, чтобы не терять native-errors
         pb.redirectErrorStream(true);
 
@@ -1086,4 +1167,4 @@ public class GameLauncher {
             }
             return filtered;
         }
-    }
+}
