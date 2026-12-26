@@ -1,16 +1,25 @@
-MIT License
-
-Copyright (c) 2026 dankert
+Copyright (c) 2026 DanKert (GitHub: Dan-Kert, https://github.com/Dan-Kert)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+of this software and associated documentation files (the "Software"), to use
+and run the Software for personal, non-commercial purposes, subject to the
+following conditions:
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. NO COMMERCIAL USE. The Software and any derivative works may not be sold,
+	rented, licensed for a fee, or otherwise used to generate income
+	(including through ads, paid access, or donations tied to the Software).
+
+2. ATTRIBUTION. You may not claim the Software as your own. Any copy or
+	redistribution must keep this copyright notice and clearly credit the
+	original author (DanKert / GitHub: Dan-Kert) with a link to the original repository.
+
+3. DERIVATIVE WORKS. You may modify the Software or create forks and
+	derivative works only with prior permission from the original author
+	(DanKert). Approved derivative works must still comply with
+	conditions 1 and 2.
+
+4. The author may revoke permission for any derivative work that violates
+	these conditions.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,

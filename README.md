@@ -44,3 +44,6 @@ A lightweight and modern Minecraft launcher with Windows and Linux support.
 
 **Version**: 1.0  
 **Release Date**: April 22, 2026
+
+## 📄 License
+This project is licensed under the [DanKert non-commercial license](LICENSE). Use and redistribution are subject to its attribution and prior-permission requirements.
