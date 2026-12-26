@@ -1,15 +1,29 @@
-name: Build DanKertLauncher (EXE & DEB)
-on: [push]
+name: Build DanKertCraft (EXE & DEB)
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
 
 jobs:
-  # --- СБОРКА ДЛЯ WINDOWS ---
   build-windows:
     runs-on: windows-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17 (Liberica FULL - includes JavaFX)
+      - name: Compute version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            V="${GITHUB_REF_NAME#v}"
+          else
+            V="1.0.${{ github.run_number }}"
+          fi
+          echo "APP_VERSION=$V" >> "$GITHUB_ENV"
+
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
@@ -26,16 +40,13 @@ jobs:
 
       - name: Create EXE with jpackage
         run: |
-          if (!(Test-Path "logo.ico")) { 
-            Write-Host "⚠️ Файл logo.ico не найден! jpackage может выдать ошибку." 
-          }
           jpackage `
             --type exe `
             --dest output `
             --name "DanKertCraft" `
             --vendor "DanKert" `
             --description "The Ultimate Minecraft Launcher by DanKert" `
-            --app-version "1.0.${{ github.run_number }}" `
+            --app-version "$env:APP_VERSION" `
             --input dist `
             --main-jar DanKertCraft.jar `
             --main-class md.dankert.dankertcraft.Main `
@@ -46,26 +57,37 @@ jobs:
             --java-options "-Xmx2G -Xms512M -Dfile.encoding=UTF-8" `
             --win-upgrade-uuid "d85b1a20-1234-4abc-bd12-87654321abcd"
 
-      - name: Upload Windows Artifact
+      - name: Rename to a stable file name
+        run: |
+          Get-ChildItem output\*.exe | Select-Object -First 1 | Rename-Item -NewName "DanKertCraft.exe"
+
+      - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DanKertCraft-Windows-v1.0.${{ github.run_number }}
-          path: output/*.exe
+          name: DanKertCraft-Windows-${{ env.APP_VERSION }}
+          path: output/DanKertCraft.exe
 
-  # --- СБОРКА ДЛЯ LINUX (DEB) ---
   build-linux:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Install DEB Build Tools
-        # Для jpackage на Linux требуются утилиты сборки пакетов
+      - name: Compute version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            V="${GITHUB_REF_NAME#v}"
+          else
+            V="1.0.${{ github.run_number }}"
+          fi
+          echo "APP_VERSION=$V" >> "$GITHUB_ENV"
+
+      - name: Install DEB build tools
         run: |
           sudo apt-get update
           sudo apt-get install -y fakeroot alien
 
-      - name: Set up JDK 17 (Liberica FULL - includes JavaFX)
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
@@ -82,7 +104,6 @@ jobs:
 
       - name: Create DEB with jpackage
         run: |
-          # На Linux иконка должна быть в формате .png. Если файла нет, jpackage соберет со стандартной.
           ICON_PARAM=""
           if [ -f "logo.png" ]; then
             ICON_PARAM="--icon logo.png"
@@ -94,7 +115,7 @@ jobs:
             --name "dankertcraft" \
             --vendor "DanKert" \
             --description "The Ultimate Minecraft Launcher by DanKert" \
-            --app-version "1.0.${{ github.run_number }}" \
+            --app-version "$APP_VERSION" \
             --input dist \
             --main-jar DanKertCraft.jar \
             --main-class md.dankert.dankertcraft.Main \
@@ -103,9 +124,33 @@ jobs:
             --linux-shortcut \
             --linux-menu-group "Game"
 
-      - name: Upload Linux Artifact
+      - name: Rename to a stable file name
+        run: mv output/*.deb output/dankertcraft.deb
+
+      - name: Upload Linux artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DanKertCraft-Linux-v1.0.${{ github.run_number }}
-          path: output/*.deb
-          
+          name: DanKertCraft-Linux-${{ env.APP_VERSION }}
+          path: output/dankertcraft.deb
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/DanKertCraft.exe
+            artifacts/dankertcraft.deb
+          generate_release_notes: true
+
