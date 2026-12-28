@@ -65,6 +65,8 @@ public class DownloadStatusBar extends HBox {
         closeErrorBtn.setText(t("close"));
         retryBtn.setStyle("-fx-background-color: #2a5f8d; -fx-text-fill: white; -fx-cursor: hand; -fx-background-radius: 4; -fx-padding: 5 10 5 10; -fx-font-size: 11px;");
         closeErrorBtn.setStyle("-fx-background-color: #8e1a1a; -fx-text-fill: white; -fx-cursor: hand; -fx-background-radius: 4; -fx-padding: 5 10 5 10; -fx-font-size: 11px;");
+        retryBtn.setMinWidth(Region.USE_PREF_SIZE);
+        closeErrorBtn.setMinWidth(Region.USE_PREF_SIZE);
         retryBtn.setVisible(false);
         retryBtn.setManaged(false);
         closeErrorBtn.setVisible(false);

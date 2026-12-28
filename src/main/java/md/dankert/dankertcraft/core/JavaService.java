@@ -631,8 +631,8 @@ public class JavaService {
     private void extractTarStream(java.io.InputStream is, File targetDir) throws IOException {
         byte[] header = new byte[512];
         while (true) {
-            int read = is.read(header);
-            if (read < 512) break;
+            int read = is.readNBytes(header, 0, header.length);
+            if (read != header.length) throw new IOException("Incomplete tar header");
             boolean empty = true;
             for (byte b : header) if (b != 0) { empty = false; break; }
             if (empty) break;
@@ -653,8 +653,8 @@ public class JavaService {
                     byte[] buf = new byte[8192];
                     while (remaining > 0) {
                         int toRead = (int) Math.min(buf.length, remaining);
-                        int n = is.read(buf, 0, toRead);
-                        if (n < 0) break;
+                        int n = is.readNBytes(buf, 0, toRead);
+                        if (n != toRead) throw new IOException("Incomplete tar entry: " + name);
                         fos.write(buf, 0, n);
                         remaining -= n;
                     }
@@ -662,8 +662,9 @@ public class JavaService {
             }
             long skip = (512 - (size % 512)) % 512;
             if (skip > 0) {
-                long skipped = is.skip(skip);
-                if (skipped != skip) throw new IOException("Failed to skip padding");
+                if (is.readNBytes((int) skip).length != skip) {
+                    throw new IOException("Incomplete tar entry padding: " + name);
+                }
             }
         }
         LogService.info("[JavaService] tar.gz архив распакован успешно");

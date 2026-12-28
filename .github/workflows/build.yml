@@ -54,7 +54,7 @@ jobs:
             --win-shortcut `
             --win-menu `
             --win-dir-chooser `
-            --java-options "-Xmx2G -Xms512M -Dfile.encoding=UTF-8" `
+            --java-options "-Xmx512M -Xms64M -Dfile.encoding=UTF-8" `
             --win-upgrade-uuid "d85b1a20-1234-4abc-bd12-87654321abcd"
 
       - name: Rename to a stable file name
@@ -120,7 +120,7 @@ jobs:
             --main-jar DanKertCraft.jar \
             --main-class md.dankert.dankertcraft.Main \
             $ICON_PARAM \
-            --java-options "-Xmx2G -Xms512M -Dfile.encoding=UTF-8" \
+            --java-options "-Xmx512M -Xms64M -Dfile.encoding=UTF-8" \
             --linux-shortcut \
             --linux-menu-group "Game"
 

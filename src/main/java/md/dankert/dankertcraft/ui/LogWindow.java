@@ -11,6 +11,7 @@ import javafx.stage.Stage;
 import md.dankert.dankertcraft.utils.LogService;
 import md.dankert.dankertcraft.utils.LanguageStrings;
 import md.dankert.dankertcraft.utils.IconProvider;
+import md.dankert.dankertcraft.utils.SystemContext;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -221,10 +222,9 @@ public class LogWindow {
 
     private void openLatestCrashReport() {
         try {
-            String crashReportDir = System.getProperty("user.home") + 
-                "/.dankertcraft/instances/" + instanceName + "/crash-reports";
-            
-            File dir = new File(crashReportDir);
+            File dir = Paths.get(SystemContext.getWorkingDirectory(), "instances", instanceName,
+                    "crash-reports").toFile();
+            String crashReportDir = dir.getAbsolutePath();
             if (!dir.exists()) {
                 showAlert("Ошибка", "Папка с crash-reports не найдена:\n" + crashReportDir);
                 return;
