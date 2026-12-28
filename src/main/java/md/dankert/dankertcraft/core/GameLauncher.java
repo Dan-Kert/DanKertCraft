@@ -181,6 +181,116 @@ public class GameLauncher {
         }
     }
 
+    private boolean isLinkOrReparsePoint(java.nio.file.Path path) {
+        if (Files.isSymbolicLink(path)) return true;
+        try {
+            Object reparsePoint = Files.getAttribute(path, "dos:reparsePoint", java.nio.file.LinkOption.NOFOLLOW_LINKS);
+            if (Boolean.TRUE.equals(reparsePoint)) return true;
+        } catch (Exception ignored) {}
+        try {
+            Object attributes = Files.getAttribute(path, "dos:attributes", java.nio.file.LinkOption.NOFOLLOW_LINKS);
+            return attributes instanceof Number && ((((Number) attributes).intValue() & 0x400) != 0);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private void migrateOldLegacyUserHome(File instanceDir) {
+        File oldHomeDir = new File(instanceDir, ".home");
+        File oldLink = new File(oldHomeDir, ".minecraft");
+        java.nio.file.Path oldLinkPath = oldLink.toPath();
+        if (!Files.exists(oldLinkPath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return;
+
+        if (isLinkOrReparsePoint(oldLinkPath)) {
+            try {
+                Files.delete(oldLinkPath);
+                LogService.info("[GameLauncher] Удалена старая ссылка legacy user.home: " + oldLink.getAbsolutePath());
+            } catch (Exception error) {
+                LogService.warn("[GameLauncher] Не удалось удалить старую ссылку legacy user.home "
+                        + oldLink.getAbsolutePath() + ": " + error.getMessage());
+            }
+        }
+
+        try {
+            java.nio.file.DirectoryStream<java.nio.file.Path> stream = Files.newDirectoryStream(oldHomeDir.toPath());
+            boolean empty = !stream.iterator().hasNext();
+            stream.close();
+            if (empty) Files.deleteIfExists(oldHomeDir.toPath());
+        } catch (Exception ignored) {}
+    }
+
+    private boolean prepareLegacyUserHome(File instanceDir, boolean isWindows) {
+        migrateOldLegacyUserHome(instanceDir);
+
+        File homeDir = getLegacyHomeDir(instanceDir);
+        File minecraftLink = new File(homeDir, ".minecraft");
+        java.nio.file.Path minecraftLinkPath = minecraftLink.toPath();
+
+        try {
+            Files.createDirectories(homeDir.toPath());
+            if (Files.exists(minecraftLinkPath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                if (isLinkOrReparsePoint(minecraftLinkPath)) {
+                    boolean pointsToInstance = false;
+                    try {
+                        pointsToInstance = Files.isSameFile(minecraftLinkPath, instanceDir.toPath());
+                    } catch (Exception ignored) {}
+                    if (pointsToInstance) return true;
+
+                    try {
+                        Files.delete(minecraftLinkPath);
+                    } catch (Exception deleteError) {
+                        LogService.warn("[GameLauncher] Не удалось удалить сломанную или неправильную legacy-ссылку "
+                                + minecraftLink.getAbsolutePath() + ": " + deleteError.getMessage());
+                        return false;
+                    }
+                } else {
+                    LogService.warn("[GameLauncher] " + minecraftLink.getAbsolutePath()
+                            + " является обычной папкой или файлом; legacy-ссылка не заменяется, запуск продолжится без перенаправления");
+                    return false;
+                }
+            }
+
+            try {
+                Files.createSymbolicLink(minecraftLinkPath, instanceDir.toPath());
+                LogService.info("[GameLauncher] Создана legacy-ссылка " + minecraftLink.getAbsolutePath()
+                        + " -> " + instanceDir.getAbsolutePath());
+                return true;
+            } catch (Exception symbolicLinkError) {
+                if (isWindows) {
+                    try {
+                        String command = "mklink /J \"" + minecraftLink.getAbsolutePath()
+                                + "\" \"" + instanceDir.getAbsolutePath() + "\"";
+                        Process junction = new ProcessBuilder("cmd.exe", "/c", command)
+                                .redirectErrorStream(true).start();
+                        if (junction.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)
+                                && junction.exitValue() == 0
+                                && Files.isSameFile(minecraftLinkPath, instanceDir.toPath())) {
+                            LogService.info("[GameLauncher] Создан Windows junction для legacy user.home");
+                            return true;
+                        }
+                        junction.destroyForcibly();
+                    } catch (Exception junctionError) {
+                        LogService.warn("[GameLauncher] Не удалось создать Windows junction для legacy user.home: "
+                                + junctionError.getMessage());
+                    }
+                }
+                LogService.warn("[GameLauncher] Не удалось подготовить legacy-ссылку "
+                        + minecraftLink.getAbsolutePath() + "; запуск продолжится без перенаправления: "
+                        + symbolicLinkError.getMessage());
+                return false;
+            }
+        } catch (Exception error) {
+            LogService.warn("[GameLauncher] Не удалось подготовить legacy user.home в "
+                    + homeDir.getAbsolutePath() + ": " + error.getMessage()
+                    + "; запуск продолжится без перенаправления");
+            return false;
+        }
+    }
+
+    private File getLegacyHomeDir(File instanceDir) {
+        return new File(new File(workDir, "legacy-home"), instanceDir.getName());
+    }
+
     // Добавляем возможность принимать ProgressListener, если хотим видеть прогресс запуска
     public Process launch(String instanceName, String ram, String username, ProgressListener listener) throws Exception {
         MinecraftInstaller installer = MinecraftInstaller.getInstance(workDir);
@@ -261,6 +371,14 @@ public class GameLauncher {
             if (fastLaunch && automaticJava) {
                 selectedJavaVersion = installer.getRequiredJavaVersion(mcVersion, vanillaData);
             }
+            if (fastLaunch && !automaticJava && !useSystemJava) {
+                checkExplicitJavaSelection(mcVersion, vanillaData, selectedJavaVersion);
+            }
+            if (automaticJava) {
+                selectedJavaVersion = installer.getRequiredJavaVersion(mcVersion, vanillaData);
+                LogService.info("[GameLauncher] Требуется Java " + selectedJavaVersion
+                        + " по проверенному JSON Minecraft " + mcVersion);
+            }
             if (fastLaunch && !useSystemJava) {
                 String executableName = osName.contains("win") ? "java.exe" : "java";
                 if (!isRuntimeJavaReady(selectedJavaVersion, executableName)
@@ -317,11 +435,10 @@ public class GameLauncher {
                     LogService.warn("[GameLauncher] prepare не удалось, локальные файлы проверки пройдены; используется запасной запуск для " + mcVersion);
                 }
             }
-            if (automaticJava) {
-                selectedJavaVersion = installer.getRequiredJavaVersion(mcVersion, vanillaData);
-                LogService.info("[GameLauncher] Требуется Java " + selectedJavaVersion
-                        + " по проверенному JSON Minecraft " + mcVersion);
-            }
+        }
+
+        if (!automaticJava && !useSystemJava) {
+            checkExplicitJavaSelection(mcVersion, vanillaData, selectedJavaVersion);
         }
 
         if (!useSystemJava && selectedJavaVersion <= 0) {
@@ -329,9 +446,22 @@ public class GameLauncher {
         }
 
         String javaExec;
+        int launchJavaMajor = selectedJavaVersion;
         if (useSystemJava) {
             javaExec = isWindows ? "java.exe" : "java";
             javaExec = validateAndNormalizeJavaPath(javaExec, isWindows);
+            launchJavaMajor = detectJavaMajorVersion(javaExec);
+            int requiredJavaVersion = 0;
+            try {
+                requiredJavaVersion = installer.getRequiredJavaVersion(mcVersion, vanillaData);
+            } catch (Exception versionCheckError) {
+                LogService.warn("[GameLauncher] Не удалось определить требуемую Java для проверки System; "
+                        + "запуск продолжится без проверки: " + versionCheckError.getMessage());
+            }
+            if (launchJavaMajor > 0 && requiredJavaVersion > 0 && launchJavaMajor < requiredJavaVersion) {
+                throw new Exception("Нужна Java " + requiredJavaVersion + ", в системе Java "
+                        + launchJavaMajor + ". Выберите Auto");
+            }
             LogService.info("[GameLauncher] ✅ Используется системная Java по явному выбору пользователя");
         } else {
             String executableName = isWindows ? "java.exe" : "java";
@@ -479,20 +609,34 @@ public class GameLauncher {
             nativesPath = nativesPath.replace("/", "\\");
         }
         String userDir = instanceDir.getAbsolutePath();
+        boolean legacyUserHomeReady = false;
+        File legacyUserHomeDir = null;
         if (isWindows) {
             userDir = userDir.replace("/", "\\");
+        }
+        if (!isModern) {
+            legacyUserHomeReady = prepareLegacyUserHome(instanceDir, isWindows);
+            legacyUserHomeDir = getLegacyHomeDir(instanceDir);
         }
 
         List<String> normalizedJvmArguments = normalizeJvmArguments(profileJvmArguments);
         if (!isWindows) cmd.add("-Dorg.lwjgl.system.allocator=system");
         cmd.add("-Dfile.encoding=UTF-8");
         cmd.add("-Duser.dir=" + userDir);
+        if (!isModern && legacyUserHomeReady && legacyUserHomeDir != null) {
+            String userHome = legacyUserHomeDir.getAbsolutePath();
+            if (isWindows) userHome = userHome.replace("/", "\\");
+            cmd.add("-Duser.home=" + userHome);
+        }
         cmd.add("-Dlog4j2.formatMsgNoLookups=true");
         cmd.addAll(normalizedJvmArguments);
 
         // Always normalize to exactly one classpath pair and one java.library.path property.
         if (normalizedJvmArguments.stream().noneMatch(arg -> arg.startsWith("-Djava.library.path="))) {
             cmd.add("-Djava.library.path=" + nativesPath);
+        }
+        if (!isModern && launchJavaMajor == 8) {
+            cmd.add("-Djava.util.Arrays.useLegacyMergeSort=true");
         }
         cmd.add("-cp");
         cmd.add(String.join(File.pathSeparator, fullClasspath));
@@ -508,7 +652,6 @@ public class GameLauncher {
             if (commandLength > 30000) {
                 int classpathIndex = cmd.indexOf("-cp");
                 if (classpathIndex >= 0 && classpathIndex + 1 < cmd.size()) {
-                    int launchJavaMajor = useSystemJava ? detectJavaMajorVersion(javaExec) : selectedJavaVersion;
                     if (launchJavaMajor >= 9) {
                         try {
                             File launchArgs = new File(instanceDir, "launch.args");
@@ -548,6 +691,10 @@ public class GameLauncher {
 
         ProcessBuilder pb = new ProcessBuilder(cmd);
         pb.directory(instanceDir);
+        if (isWindows && !isModern && legacyUserHomeReady) {
+            String appData = getLegacyHomeDir(instanceDir).getAbsolutePath().replace("/", "\\");
+            pb.environment().put("APPDATA", appData);
+        }
         if (usedJava8ClasspathEnvironment) {
             pb.environment().put("CLASSPATH", String.join(File.pathSeparator, fullClasspath));
         }
@@ -1166,5 +1313,25 @@ public class GameLauncher {
                 if (argument != null) filtered.add(argument);
             }
             return filtered;
+        }
+
+        private void checkExplicitJavaSelection(String mcVersion, VersionData versionData,
+                                                int selectedJavaVersion) throws Exception {
+            if (selectedJavaVersion <= 0) return;
+
+            int requiredJavaVersion = 0;
+            try {
+                requiredJavaVersion = MinecraftInstaller.getInstance(workDir)
+                        .getRequiredJavaVersion(mcVersion, versionData);
+            } catch (Exception versionCheckError) {
+                LogService.warn("[GameLauncher] Не удалось определить требуемую Java для явно выбранной Java; "
+                        + "запуск продолжится без проверки: " + versionCheckError.getMessage());
+            }
+
+            int effectiveSelectedJavaVersion = selectedJavaVersion == 16 ? 17 : selectedJavaVersion;
+            if (requiredJavaVersion > 0 && effectiveSelectedJavaVersion < requiredJavaVersion) {
+                throw new Exception("Нужна Java " + requiredJavaVersion + ", выбрана Java "
+                        + selectedJavaVersion + ". Выберите Auto или Java " + requiredJavaVersion);
+            }
         }
 }

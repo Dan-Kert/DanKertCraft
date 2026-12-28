@@ -122,7 +122,7 @@ public class InstallWindow {
         settingsGrid.setVgap(8);
         HBox.setHgrow(settingsGrid, Priority.ALWAYS);
 
-        javaVerBox.getItems().setAll("Auto", "System", "Java 8", "Java 16", "Java 17", "Java 21");
+        javaVerBox.getItems().setAll("Auto", "System", "Java 8", "Java 17", "Java 21", "Java 25");
         javaVerBox.setValue("Auto");
         javaVerBox.setMaxWidth(Double.MAX_VALUE);
 
@@ -367,6 +367,7 @@ public class InstallWindow {
                 new Thread(() -> {
                     try {
                         if (instanceDir.exists()) {
+                            md.dankert.dankertcraft.utils.SystemContext.removeLegacyHomeLink(instanceDir);
                             md.dankert.dankertcraft.utils.SystemContext.deleteDirectory(instanceDir);
                         }
                         LogService.info("[InstallWindow] Удалена отменённая сборка: " + folderName);
@@ -381,7 +382,10 @@ public class InstallWindow {
             Runnable closeFailedInstallation = () -> {
                 new Thread(() -> {
                     try {
-                        if (instanceDir.exists()) md.dankert.dankertcraft.utils.SystemContext.deleteDirectory(instanceDir);
+                        if (instanceDir.exists()) {
+                            md.dankert.dankertcraft.utils.SystemContext.removeLegacyHomeLink(instanceDir);
+                            md.dankert.dankertcraft.utils.SystemContext.deleteDirectory(instanceDir);
+                        }
                     } catch (Exception ex) {
                         LogService.error("[InstallWindow] Ошибка при удалении незавершённой сборки: " + ex.getMessage());
                     }

@@ -451,6 +451,7 @@ public class LauncherUI extends Application {
                     LogService.warn("[LauncherUI] Недоустановленная сборка " + folder.getName()
                             + " содержит пользовательские данные, пропуск");
                 } else {
+                    SystemContext.removeLegacyHomeLink(folder);
                     md.dankert.dankertcraft.utils.SystemContext.deleteDirectory(folder);
                     LogService.info("[LauncherUI] Удалена недоустановленная сборка " + folder.getName());
                 }

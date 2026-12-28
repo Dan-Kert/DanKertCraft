@@ -728,10 +728,11 @@ public class MinecraftInstaller {
             if (parts.length >= 1) {
                 int major = Integer.parseInt(parts[0]);
                 if (major >= 26) return 25;
-                if (major == 1 && parts.length >= 3) {
+                if (major == 1 && parts.length >= 2) {
                     int minor = Integer.parseInt(parts[1]);
-                    int patch = Integer.parseInt(parts[2]);
+                    int patch = parts.length >= 3 ? Integer.parseInt(parts[2]) : 0;
                     if (minor > 20 || (minor == 20 && patch >= 5)) return 21;
+                    if (minor < 17) return 8;
                 }
                 if (parts.length >= 2) {
                     int minor = Integer.parseInt(parts[1]);

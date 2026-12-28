@@ -16,6 +16,10 @@ import md.dankert.dankertcraft.utils.LanguageStrings;
 import md.dankert.dankertcraft.utils.SystemContext;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 
 public class SettingsWindow {
 
@@ -97,7 +101,15 @@ public class SettingsWindow {
                             deleteDirectory(new File(wd, "assets"));
                             deleteDirectory(new File(wd, "runtime"));
                             deleteDirectory(new File(wd, "cache"));
-                            deleteDirectory(new File(wd, "instances"));
+                            deleteDirectory(new File(wd, "legacy-home"));
+                            File instancesDir = new File(wd, "instances");
+                            File[] instances = instancesDir.listFiles(File::isDirectory);
+                            if (instances != null) {
+                                for (File instance : instances) {
+                                    SystemContext.removeLegacyHomeLink(instance);
+                                }
+                            }
+                            deleteDirectory(instancesDir);
                             showNotification(LanguageStrings.get("settings.delete"));
                         }
                     });
@@ -236,15 +248,37 @@ public class SettingsWindow {
     }
 
     private void deleteDirectory(File dir) {
-        if (dir.exists()) {
-            File[] files = dir.listFiles();
-            if (files != null) {
-                for (File file : files) {
-                    if (file.isDirectory()) deleteDirectory(file);
-                    else file.delete();
+        if (dir == null) return;
+        Path path = dir.toPath();
+        try {
+            if (isLinkOrReparsePoint(path)) {
+                Files.deleteIfExists(path);
+                return;
+            }
+            if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+                File[] files = dir.listFiles();
+                if (files != null) {
+                    for (File file : files) deleteDirectory(file);
                 }
             }
-            dir.delete();
+            Files.deleteIfExists(path);
+        } catch (IOException | SecurityException error) {
+            LogService.warn("[SettingsWindow] Не удалось удалить " + path + ": " + error.getMessage());
+        }
+    }
+
+    private boolean isLinkOrReparsePoint(Path path) {
+        if (Files.isSymbolicLink(path)) return true;
+        try {
+            Object reparsePoint = Files.getAttribute(path, "dos:reparsePoint", LinkOption.NOFOLLOW_LINKS);
+            if (Boolean.TRUE.equals(reparsePoint)) return true;
+        } catch (IOException | UnsupportedOperationException | IllegalArgumentException ignored) {
+        }
+        try {
+            Object attributes = Files.getAttribute(path, "dos:attributes", LinkOption.NOFOLLOW_LINKS);
+            return attributes instanceof Number && ((((Number) attributes).intValue() & 0x400) != 0);
+        } catch (IOException | UnsupportedOperationException | IllegalArgumentException ignored) {
+            return false;
         }
     }
 

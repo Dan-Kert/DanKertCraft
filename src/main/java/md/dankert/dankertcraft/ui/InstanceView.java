@@ -438,7 +438,7 @@ public class InstanceView extends VBox {
 
         ComboBox<String> javaBox = new ComboBox<>();
         // добавляем возможность автоподбора
-        javaBox.getItems().addAll("Auto", "System", "Java 8", "Java 16", "Java 17", "Java 21");
+        javaBox.getItems().addAll("Auto", "System", "Java 8", "Java 17", "Java 21", "Java 25");
         // Пытаемся поставить то, что уже сохранено в конфиге
         javaBox.setValue(config.has("javaPath") ? config.get("javaPath").getAsString() : "Auto");
         javaBox.setMaxWidth(Double.MAX_VALUE);
@@ -538,6 +538,7 @@ public class InstanceView extends VBox {
                     }
 
                     LogService.info("[InstanceView] Начало удаления сборки: " + instanceName);
+                    SystemContext.removeLegacyHomeLink(folder);
 
                     long[] deletedCount = {0};
                     long[] totalCount = {0};

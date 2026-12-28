@@ -224,6 +224,26 @@ public class SystemContext {
         if (directory != null) deleteDirectory(directory.toPath());
     }
 
+    public static void removeLegacyHomeLink(File instanceDir) {
+        if (instanceDir == null) return;
+        Path homeDir = Paths.get(getWorkingDirectory(), "legacy-home", instanceDir.getName());
+        Path legacyLink = homeDir.resolve(".minecraft");
+        try {
+            Files.delete(legacyLink);
+        } catch (java.nio.file.NoSuchFileException ignored) {
+        } catch (IOException | RuntimeException error) {
+            LogService.warn("[SystemContext] Не удалось удалить legacy-ссылку " + legacyLink
+                    + ": " + error.getMessage());
+        }
+
+        try {
+            Files.deleteIfExists(homeDir);
+        } catch (IOException | RuntimeException error) {
+            LogService.warn("[SystemContext] Не удалось удалить пустую папку legacy-home " + homeDir
+                    + ": " + error.getMessage());
+        }
+    }
+
     private static boolean deleteWithRetry(File file) {
         for (int attempt = 1; attempt <= 5; attempt++) {
             try {
