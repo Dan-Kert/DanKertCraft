@@ -2,6 +2,7 @@ package md.dankert.dankertcraft.ui;
 
 import com.google.gson.JsonObject;
 import javafx.application.Platform;
+import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
@@ -13,6 +14,7 @@ import javafx.scene.paint.Color;
 import javafx.scene.paint.LinearGradient;
 import javafx.scene.paint.Stop;
 import javafx.scene.paint.CycleMethod;
+import javafx.stage.FileChooser;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import md.dankert.dankertcraft.utils.InstanceConfigHelper;
@@ -46,6 +48,9 @@ public class InstanceView extends VBox {
     private final String instanceName;
     private JsonObject config;
     private final Runnable onRefreshNeeded; // Чтобы обновить UI после удаления/изменений
+    private boolean exporting;
+    private MenuItem exportItem;
+    private ProgressIndicator exportProgress;
 
     /**
      * Получить переведённую строку
@@ -72,10 +77,10 @@ public class InstanceView extends VBox {
         settingsBtn.getStyleClass().add("settings-button");
         settingsBtn.setStyle("-fx-background-color: " + Themes.Colors.BG_TERTIARY + "; -fx-text-fill: white; -fx-padding: 8 15; -fx-background-radius: 5; -fx-cursor: hand;");
 
-        Button exportBtn = IconProvider.createButtonWithIcon("button.export");
-        exportBtn.getStyleClass().add("export-button");
-        exportBtn.setStyle("-fx-background-color: " + Themes.Colors.ACCENT_COLOR + "; -fx-text-fill: white; -fx-padding: 8 15; -fx-background-radius: 5; -fx-cursor: hand;");
-        exportBtn.setOnAction(e -> exportBuild());
+        exportProgress = new ProgressIndicator();
+        exportProgress.setMaxSize(20, 20);
+        exportProgress.setVisible(false);
+        exportProgress.setManaged(false);
 
         ContextMenu settingsMenu = new ContextMenu();
 
@@ -109,7 +114,7 @@ public class InstanceView extends VBox {
             changeNickname.setGraphic(IconProvider.getIconByName(IconProvider.extractIconName(t("button.change.nickname")), 14));
         }
         
-        MenuItem exportItem = new MenuItem(IconProvider.extractText(t("button.export.build")));
+        exportItem = new MenuItem(IconProvider.extractText(t("button.export.build")));
         if (IconProvider.hasIconPrefix(t("button.export.build"))) {
             exportItem.setGraphic(IconProvider.getIconByName(IconProvider.extractIconName(t("button.export.build")), 14));
         }
@@ -146,9 +151,7 @@ public class InstanceView extends VBox {
             }).show();
         });
 
-        topBar.getChildren().add(settingsBtn);
-
-        // --- КНОПКА ЭКСПОРТА УДАЛЕНА, ОНА ТЕПЕРЬ В МЕНЮ НАСТРОЕК ---
+        topBar.getChildren().addAll(settingsBtn, exportProgress);
 
         // --- ХЕДЕР (Иконка + Название) ---
         HBox header = new HBox(30);
@@ -699,21 +702,136 @@ public class InstanceView extends VBox {
     }
 
     private void exportBuild() {
-        File exportFile = md.dankert.dankertcraft.core.BuildService.exportBuildAsZip(workDir, instanceName);
-        if (exportFile != null) {
-            String content = t("notification.export.content") + exportFile.getPath() +
-                    "\n\n" + t("notification.export.includes") + "\n" +
-                    t("notification.export.config") + "\n" +
-                    t("notification.export.saves") + "\n" +
-                    t("notification.export.mods") + "\n" +
-                    t("notification.export.mods.config") + "\n" +
-                    t("notification.export.options") + "\n\n" +
-                    t("notification.export.share") + "\n" +
-                    t("notification.export.import");
-            showStyledDialog(t("notification.export.success"), content, false);
-        } else {
-            showError(t("error.export"));
+        if (exporting) return;
+
+        String configuredPath = ConfigManager.getInstance().getExportPath();
+        File initialDirectory = configuredPath != null && !configuredPath.trim().isEmpty()
+                ? new File(configuredPath)
+                : new File(workDir, "exports");
+        if (!initialDirectory.isDirectory() && !initialDirectory.mkdirs()) {
+            initialDirectory = new File(workDir, "exports");
+            initialDirectory.mkdirs();
         }
+
+        FileChooser fileChooser = new FileChooser();
+        fileChooser.setTitle(t("export"));
+        fileChooser.setInitialFileName(instanceName + ".dankertcraft");
+        fileChooser.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter("DanKertCraft Builds", "*.dankertcraft"));
+        if (initialDirectory.isDirectory()) fileChooser.setInitialDirectory(initialDirectory);
+        File exportTarget = fileChooser.showSaveDialog(getScene() == null ? null : getScene().getWindow());
+        if (exportTarget == null) return;
+        if (!exportTarget.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".dankertcraft")) {
+            exportTarget = new File(exportTarget.getParentFile(), exportTarget.getName() + ".dankertcraft");
+        }
+        final File targetFile = exportTarget;
+
+        exporting = true;
+        exportItem.setDisable(true);
+        exportProgress.setVisible(true);
+        exportProgress.setManaged(true);
+
+        Task<File> task = new Task<>() {
+            @Override
+            protected File call() {
+                return md.dankert.dankertcraft.core.BuildService.exportBuildAsZip(workDir, instanceName, targetFile);
+            }
+        };
+        task.setOnSucceeded(event -> {
+            exporting = false;
+            exportItem.setDisable(false);
+            exportProgress.setVisible(false);
+            exportProgress.setManaged(false);
+            File exportFile = task.getValue();
+            if (exportFile != null) {
+                showExportResultDialog(exportFile, null);
+            } else {
+                showExportResultDialog(null, t("error.export"));
+            }
+        });
+        task.setOnFailed(event -> {
+            exporting = false;
+            exportItem.setDisable(false);
+            exportProgress.setVisible(false);
+            exportProgress.setManaged(false);
+            showExportResultDialog(null, t("error.export") + ": " + task.getException().getMessage());
+            LogService.error("[InstanceView] Ошибка фонового экспорта", task.getException());
+        });
+        Thread exportThread = new Thread(task, "BuildExport-" + instanceName);
+        exportThread.setDaemon(true);
+        exportThread.start();
+    }
+
+    private void showExportResultDialog(File exportFile, String errorMessage) {
+        boolean success = exportFile != null;
+        Stage stage = new Stage();
+        if (getScene() != null) stage.initOwner(getScene().getWindow());
+        stage.initModality(Modality.APPLICATION_MODAL);
+        md.dankert.dankertcraft.utils.UIHelper.setAppIcon(stage);
+
+        VBox root = new VBox(12);
+        root.setPadding(new Insets(18));
+        root.getStyleClass().add("dialog-root");
+
+        Label heading = new Label(success ? t("notification.export.success") : t("error.export"));
+        heading.getStyleClass().add("dialog-title");
+
+        HBox messageRow = new HBox(8);
+        messageRow.setAlignment(Pos.CENTER_LEFT);
+        if (success) {
+            Label savedLabel = new Label(t("notification.export.content"));
+            savedLabel.getStyleClass().add("dialog-body");
+            TextField savedPath = new TextField(exportFile.getAbsolutePath());
+            savedPath.setEditable(false);
+            savedPath.setStyle("-fx-background-color: transparent; -fx-text-fill: white; -fx-border-color: transparent;");
+            HBox.setHgrow(savedPath, Priority.ALWAYS);
+            messageRow.getChildren().addAll(savedLabel, savedPath);
+        } else {
+            Label errorLabel = new Label(errorMessage == null ? t("error.export") : errorMessage);
+            errorLabel.getStyleClass().add("dialog-body");
+            errorLabel.setWrapText(true);
+            errorLabel.setMaxWidth(520);
+            messageRow.getChildren().add(errorLabel);
+        }
+
+        HBox buttons = new HBox(8);
+        buttons.setAlignment(Pos.CENTER_RIGHT);
+        if (success) {
+            Button openFolder = new Button(t("button.export.open.folder"));
+            openFolder.getStyleClass().add("dialog-ok");
+            openFolder.setOnAction(event -> openExportFolderAsync(exportFile));
+            buttons.getChildren().add(openFolder);
+        }
+        Button ok = new Button(t("button.ok"));
+        ok.getStyleClass().addAll("dialog-ok", success ? "primary" : "danger");
+        ok.setOnAction(event -> stage.close());
+        buttons.getChildren().add(ok);
+
+        root.getChildren().addAll(heading, messageRow, buttons);
+        stage.setScene(new Scene(root));
+        stage.setTitle(success ? t("export") : t("error"));
+        stage.sizeToScene();
+        stage.show();
+    }
+
+    private void openExportFolderAsync(File exportFile) {
+        File parent = exportFile.getAbsoluteFile().getParentFile();
+        if (parent == null) return;
+        Thread openFolderThread = new Thread(() -> {
+            try {
+                if (!Desktop.isDesktopSupported()) throw new UnsupportedOperationException("Desktop API недоступен");
+                Desktop desktop = Desktop.getDesktop();
+                try {
+                    desktop.browseFileDirectory(exportFile);
+                } catch (Exception browseError) {
+                    desktop.open(parent);
+                }
+            } catch (Exception e) {
+                LogService.error("[InstanceView] Не удалось открыть папку экспорта", e);
+            }
+        }, "ExportFolderOpener");
+        openFolderThread.setDaemon(true);
+        openFolderThread.start();
     }
 
     private void showError(String message) {
@@ -721,32 +839,31 @@ public class InstanceView extends VBox {
     }
 
     private void showStyledDialog(String title, String content, boolean isError) {
-        Platform.runLater(() -> {
-            Stage stage = new Stage();
-            stage.initModality(Modality.APPLICATION_MODAL);
-            md.dankert.dankertcraft.utils.UIHelper.setAppIcon(stage);
+        Stage stage = new Stage();
+        if (getScene() != null) stage.initOwner(getScene().getWindow());
+        stage.initModality(Modality.APPLICATION_MODAL);
+        md.dankert.dankertcraft.utils.UIHelper.setAppIcon(stage);
 
-            VBox root = new VBox(12);
-            root.setPadding(new Insets(18));
-            root.getStyleClass().addAll("dialog-root");
+        VBox root = new VBox(12);
+        root.setPadding(new Insets(18));
+        root.getStyleClass().addAll("dialog-root");
 
-            Label head = new Label(title);
-            head.getStyleClass().add("dialog-title");
+        Label head = new Label(title);
+        head.getStyleClass().add("dialog-title");
 
-            Label body = new Label(content);
-            body.getStyleClass().add("dialog-body");
-            body.setWrapText(true);
+        Label body = new Label(content);
+        body.getStyleClass().add("dialog-body");
+        body.setWrapText(true);
 
-            Button ok = new Button(t("button.ok"));
-            ok.getStyleClass().addAll("dialog-ok", isError ? "danger" : "primary");
-            ok.setOnAction(e -> stage.close());
+        Button ok = new Button(t("button.ok"));
+        ok.getStyleClass().addAll("dialog-ok", isError ? "danger" : "primary");
+        ok.setOnAction(e -> stage.close());
 
-            root.getChildren().addAll(head, body, ok);
-            Scene scene = new Scene(root, 520, 180);
-            stage.setScene(scene);
-            stage.setTitle(title);
-            stage.showAndWait();
-        });
+        root.getChildren().addAll(head, body, ok);
+        Scene scene = new Scene(root, 520, 180);
+        stage.setScene(scene);
+        stage.setTitle(title);
+        stage.show();
     }
 
     private boolean showConfirmationDialog(String title, String message) {

@@ -8,12 +8,15 @@ import md.dankert.dankertcraft.utils.LogService;
 
 import java.io.*;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
+import java.util.zip.ZipFile;
 
 /**
  * BuildService - экспортирует и импортирует сборки в формате .dankertcraft (ZIP)
@@ -50,6 +53,16 @@ public class BuildService {
      * Экспортирует всю сборку в ZIP файл с расширением .dankertcraft
      */
     public static File exportBuildAsZip(String workDir, String instanceName) {
+        String configuredPath = md.dankert.dankertcraft.config.ConfigManager.getInstance().getExportPath();
+        File exportsDir = configuredPath != null && !configuredPath.isEmpty()
+                ? new File(configuredPath)
+                : new File(workDir, "exports");
+        String fileName = instanceName.replace(" ", "_").replace("-", "_") + "_" + System.currentTimeMillis() + ".dankertcraft";
+        return exportBuildAsZip(workDir, instanceName, new File(exportsDir, fileName));
+    }
+
+    /** Экспортирует сборку в указанный целевой файл. */
+    public static File exportBuildAsZip(String workDir, String instanceName, File exportFile) {
         try {
             File instanceDir = new File(workDir, "instances/" + instanceName);
             File instanceJson = new File(instanceDir, "instance.json");
@@ -74,18 +87,8 @@ public class BuildService {
                 instanceConfig.has("icon") ? instanceConfig.get("icon").getAsString() : "standart.png"
             );
             
-            // Определяем папку для экспорта: учитываем настройку пользователя
-            String configuredPath = md.dankert.dankertcraft.config.ConfigManager.getInstance().getExportPath();
-            File exportsDir;
-            if (configuredPath != null && !configuredPath.isEmpty()) {
-                exportsDir = new File(configuredPath);
-            } else {
-                exportsDir = new File(workDir, "exports");
-            }
-            exportsDir.mkdirs();
-
-            String fileName = instanceName.replace(" ", "_").replace("-", "_") + "_" + System.currentTimeMillis() + ".dankertcraft";
-            File exportFile = new File(exportsDir, fileName);
+            File parentDir = exportFile.getAbsoluteFile().getParentFile();
+            if (parentDir != null) Files.createDirectories(parentDir.toPath());
             
             try (FileOutputStream fos = new FileOutputStream(exportFile);
                  ZipOutputStream zos = new ZipOutputStream(fos)) {
@@ -158,64 +161,96 @@ public class BuildService {
      * Импортирует сборку из ZIP файла .dankertcraft
      */
     public static boolean importBuildFromZip(String workDir, File zipFile) {
+        Path stagingDir = null;
         try {
             if (!zipFile.exists() || !zipFile.getName().endsWith(".dankertcraft")) {
                 LogService.error("[BuildService] Неверный формат файла: " + zipFile.getName());
                 return false;
             }
-            
-            String buildName = null;
-            File instanceDir = null;
-            
-            // Читаем конфиг из ZIP
-            try (ZipInputStream zis = new ZipInputStream(new FileInputStream(zipFile))) {
-                ZipEntry entry;
-                while ((entry = zis.getNextEntry()) != null) {
-                    if (entry.getName().equals("build.json")) {
-                        byte[] buffer = new byte[1024];
-                        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                        int count;
-                        while ((count = zis.read(buffer)) != -1) {
-                            baos.write(buffer, 0, count);
+
+            Path instancesDir = Paths.get(workDir, "instances").toFile().getCanonicalFile().toPath();
+            BuildConfig buildConfig = null;
+            boolean foundBuildConfig = false;
+            try (ZipFile archive = new ZipFile(zipFile)) {
+                java.util.Enumeration<? extends ZipEntry> entries = archive.entries();
+                while (entries.hasMoreElements()) {
+                    ZipEntry entry = entries.nextElement();
+                    if ("build.json".equals(entry.getName())) {
+                        if (foundBuildConfig || entry.isDirectory()) {
+                            LogService.error("[BuildService] Некорректный конфиг сборки в архиве");
+                            return false;
                         }
-                        
-                        BuildConfig buildConfig = gson.fromJson(
-                            baos.toString(), BuildConfig.class
-                        );
-                        buildName = buildConfig.buildName;
-                        break;
+                        try (InputStream input = archive.getInputStream(entry)) {
+                            buildConfig = gson.fromJson(new InputStreamReader(input, java.nio.charset.StandardCharsets.UTF_8), BuildConfig.class);
+                        }
+                        foundBuildConfig = true;
+                    }
+                }
+                if (!foundBuildConfig || buildConfig == null || !isValidBuildName(buildConfig.buildName)) {
+                    LogService.error("[BuildService] Не найден или некорректен конфиг сборки в архиве");
+                    return false;
+                }
+
+                // Проверяем весь архив до создания каталога или записи файлов.
+                Path validationRoot = instancesDir.resolve(buildConfig.buildName).normalize();
+                Path canonicalValidationRoot = validationRoot.toFile().getCanonicalFile().toPath();
+                entries = archive.entries();
+                while (entries.hasMoreElements()) {
+                    ZipEntry entry = entries.nextElement();
+                    Path entryPath = Path.of(entry.getName());
+                    if (entry.getName().isEmpty() || entry.getName().indexOf('\\') >= 0 || entryPath.isAbsolute()) {
+                        LogService.error("[BuildService] Небезопасный путь в архиве: " + entry.getName());
+                        return false;
+                    }
+                    Path destination = validationRoot.resolve(entryPath).normalize();
+                    Path canonicalDestination = destination.toFile().getCanonicalFile().toPath();
+                    if (!destination.startsWith(validationRoot) || !canonicalDestination.startsWith(canonicalValidationRoot)) {
+                        LogService.error("[BuildService] Путь выходит за пределы сборки: " + entry.getName());
+                        return false;
+                    }
+                    if (entry.getName().startsWith("custom_icons/")) {
+                        Path iconRoot = validationRoot.resolve("custom_icons").normalize();
+                        Path canonicalIconRoot = iconRoot.toFile().getCanonicalFile().toPath();
+                        Path iconDestination = iconRoot.resolve(entry.getName().substring("custom_icons/".length())).normalize();
+                        if (!iconDestination.startsWith(iconRoot)
+                                || !iconDestination.toFile().getCanonicalFile().toPath().startsWith(canonicalIconRoot)) {
+                            LogService.error("[BuildService] Небезопасный путь пользовательской иконки: " + entry.getName());
+                            return false;
+                        }
                     }
                 }
             }
-            
-            if (buildName == null) {
-                LogService.error("[BuildService] Не найден конфиг сборки в архиве");
-                return false;
+
+            String requestedName = buildConfig.buildName;
+            String buildName = requestedName;
+            File instanceDir = instancesDir.resolve(buildName).toFile();
+            int suffix = 2;
+            while (Files.exists(instanceDir.toPath())) {
+                buildName = requestedName + " (" + suffix++ + ")";
+                instanceDir = instancesDir.resolve(buildName).toFile();
             }
-            
-            instanceDir = new File(workDir, "instances/" + buildName);
-            instanceDir.mkdirs();
-            
-            // Распаковываем все файлы из архива
+            buildConfig.buildName = buildName;
+
+            Files.createDirectories(instancesDir);
+            Path tempDir = Paths.get(workDir, "tmp");
+            Files.createDirectories(tempDir);
+            stagingDir = Files.createTempDirectory(tempDir, "build-import-");
+
             java.util.List<String> extractedCustomIcons = new java.util.ArrayList<>();
             try (ZipInputStream zis = new ZipInputStream(new FileInputStream(zipFile))) {
                 ZipEntry entry;
                 while ((entry = zis.getNextEntry()) != null) {
-                    File file = new File(instanceDir, entry.getName());
-
+                    Path outputPath = stagingDir.resolve(entry.getName()).normalize();
+                    if (!outputPath.startsWith(stagingDir)) {
+                        throw new IOException("Путь выходит за пределы временной папки: " + entry.getName());
+                    }
                     if (entry.isDirectory()) {
-                        file.mkdirs();
+                        Files.createDirectories(outputPath);
                     } else {
-                        file.getParentFile().mkdirs();
-                        FileOutputStream fos = new FileOutputStream(file);
-                        byte[] buffer = new byte[1024];
-                        int count;
-                        while ((count = zis.read(buffer)) != -1) {
-                            fos.write(buffer, 0, count);
+                        Files.createDirectories(outputPath.getParent());
+                        try (OutputStream output = Files.newOutputStream(outputPath)) {
+                            zis.transferTo(output);
                         }
-                        fos.close();
-
-                        // Запомним кастомные иконки чтобы переместить их в глобальную папку
                         if (entry.getName().startsWith("custom_icons/")) {
                             extractedCustomIcons.add(entry.getName().substring("custom_icons/".length()));
                         }
@@ -223,21 +258,31 @@ public class BuildService {
                 }
             }
 
-            // Перемещаем найденные кастомные иконки в общую папку workDir/custom_icons
+            Files.writeString(stagingDir.resolve("build.json"), gson.toJson(buildConfig), java.nio.charset.StandardCharsets.UTF_8);
+            Files.move(stagingDir, instanceDir.toPath());
+            stagingDir = null;
+
+            // Перемещаем найденные кастомные иконки в общую папку workDir/custom_icons.
             if (!extractedCustomIcons.isEmpty()) {
                 File globalDir = new File(workDir, "custom_icons");
                 globalDir.mkdirs();
+                Path canonicalGlobalDir = globalDir.getCanonicalFile().toPath();
                 for (String iconName : extractedCustomIcons) {
                     File from = new File(instanceDir, "custom_icons/" + iconName);
                     File to = new File(globalDir, iconName);
+                    if (!to.getCanonicalFile().toPath().startsWith(canonicalGlobalDir)) {
+                        LogService.error("[BuildService] Пропущен небезопасный путь иконки: " + iconName);
+                        continue;
+                    }
                     try {
-                        java.nio.file.Files.move(from.toPath(), to.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        Files.createDirectories(to.toPath().getParent());
+                        Files.move(from.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
                     } catch (Exception ex) {
                         LogService.error("[BuildService] Не удалось переместить иконку: " + ex.getMessage());
                     }
                 }
             }
-            
+
             LogService.info("[BuildService] Сборка импортирована: " + buildName);
             LogService.info("[BuildService] Директория: " + instanceDir.getPath());
             LogService.info("[BuildService] Включены: сохранения, моды, конфигурация");
@@ -257,7 +302,7 @@ public class BuildService {
                         new Thread(() -> {
                             try {
                                 MinecraftInstaller installer = MinecraftInstaller.getInstance(workDir);
-                                VersionData data = installer.install(v, MinecraftInstaller.InstallType.VANILLA, null);
+                                installer.install(v, MinecraftInstaller.InstallType.VANILLA, null);
                                 if ("Fabric".equalsIgnoreCase(t)) {
                                     FabricManager fm = new FabricManager(workDir);
                                     fm.prepare(v, null, importedInstanceName);
@@ -274,11 +319,24 @@ public class BuildService {
             }
 
             return true;
-            
         } catch (Exception e) {
             LogService.error("[BuildService] Ошибка при импорте: " + e.getMessage(), e);
             return false;
+        } finally {
+            if (stagingDir != null) {
+                try (java.util.stream.Stream<Path> paths = Files.walk(stagingDir)) {
+                    paths.sorted(java.util.Comparator.reverseOrder()).forEach(path -> {
+                        try { Files.deleteIfExists(path); } catch (IOException ignored) { }
+                    });
+                } catch (IOException ignored) { }
+            }
         }
+    }
+
+    private static boolean isValidBuildName(String buildName) {
+        return buildName != null && !buildName.trim().isEmpty()
+                && !buildName.contains("/") && !buildName.contains("\\")
+                && !buildName.equals(".") && !buildName.equals("..");
     }
     
     /**

@@ -285,8 +285,9 @@ public class LanguageStrings {
         // InstanceView
         ru.put("window.rename.nick", "Изменить никнейм");
         ru.put("window.settings", "Настройки: ");
-        ru.put("notification.export.success", "✅ Сборка успешно экспортирована");
-        ru.put("notification.export.content", "Файл сохранён: ");
+        ru.put("notification.export.success", "Сборка успешно экспортирована");
+        ru.put("notification.export.content", "Файл сохранён");
+        ru.put("button.export.open.folder", "Открыть папку");
         ru.put("notification.export.includes", "Файл включает:");
         ru.put("notification.export.config", "• Конфигурацию сборки");
         ru.put("notification.export.saves", "• Все сохранения игры");
@@ -620,8 +621,9 @@ public class LanguageStrings {
         // InstanceView
         en.put("window.rename.nick", "Change nickname");
         en.put("window.settings", "Settings: ");
-        en.put("notification.export.success", "✅ Build exported successfully");
-        en.put("notification.export.content", "File saved: ");
+        en.put("notification.export.success", "Build exported successfully");
+        en.put("notification.export.content", "File saved");
+        en.put("button.export.open.folder", "Open folder");
         en.put("notification.export.includes", "File includes:");
         en.put("notification.export.config", "• Build configuration");
         en.put("notification.export.saves", "• All game saves");

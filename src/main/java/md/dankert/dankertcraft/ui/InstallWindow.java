@@ -2,6 +2,7 @@ package md.dankert.dankertcraft.ui;
 
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
+import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
@@ -86,9 +87,13 @@ public class InstallWindow {
         importBtn.textProperty().bind(LanguageStrings.textProperty("button.import"));
         importBtn.setAlignment(Pos.CENTER);
         importBtn.setStyle("-fx-background-color: " + Themes.Colors.BG_TERTIARY + "; -fx-text-fill: white; -fx-padding: 6 15; -fx-cursor: hand; -fx-background-radius: 6;");
-        importBtn.setOnAction(e -> importBuildFile(stage));
+        ProgressIndicator importProgress = new ProgressIndicator();
+        importProgress.setMaxSize(20, 20);
+        importProgress.setVisible(false);
+        importProgress.setManaged(false);
+        importBtn.setOnAction(e -> importBuildFile(stage, importBtn, importProgress));
 
-        header.getChildren().addAll(title, spacer, importBtn);
+        header.getChildren().addAll(title, spacer, importBtn, importProgress);
 
         // --- ПАНЕЛЬ НАСТРОЕК ---
         HBox topSection = new HBox(30);
@@ -409,12 +414,46 @@ public class InstallWindow {
         }
     }
 
-    private void importBuildFile(Stage parent) {
+    private void importBuildFile(Stage parent, Button importButton, ProgressIndicator importProgress) {
         javafx.stage.FileChooser fc = new javafx.stage.FileChooser();
         fc.getExtensionFilters().add(new javafx.stage.FileChooser.ExtensionFilter("DanKertCraft Builds", "*.dankertcraft"));
         File f = fc.showOpenDialog(parent);
-        if (f != null && md.dankert.dankertcraft.core.BuildService.importBuildFromZip(workDir, f)) {
-            launcherUI.refreshGamesGrid();
-        }
+        if (f == null) return;
+
+        importButton.setDisable(true);
+        importProgress.setVisible(true);
+        importProgress.setManaged(true);
+
+        Task<Boolean> task = new Task<>() {
+            @Override
+            protected Boolean call() {
+                return md.dankert.dankertcraft.core.BuildService.importBuildFromZip(workDir, f);
+            }
+        };
+        task.setOnSucceeded(event -> {
+            importButton.setDisable(false);
+            importProgress.setVisible(false);
+            importProgress.setManaged(false);
+            boolean imported = Boolean.TRUE.equals(task.getValue());
+            if (imported) launcherUI.refreshGamesGrid();
+            Alert result = new Alert(imported ? Alert.AlertType.INFORMATION : Alert.AlertType.ERROR);
+            result.initOwner(parent);
+            result.setHeaderText(null);
+            result.setContentText(imported ? t("notification.imported") : "Не удалось импортировать сборку. Архив повреждён или содержит недопустимые пути.");
+            result.show();
+        });
+        task.setOnFailed(event -> {
+            importButton.setDisable(false);
+            importProgress.setVisible(false);
+            importProgress.setManaged(false);
+            LogService.error("[InstallWindow] Ошибка фонового импорта", task.getException());
+            Alert result = new Alert(Alert.AlertType.ERROR, "Не удалось импортировать сборку.");
+            result.initOwner(parent);
+            result.setHeaderText(null);
+            result.show();
+        });
+        Thread importThread = new Thread(task, "BuildImport-" + f.getName());
+        importThread.setDaemon(true);
+        importThread.start();
     }
 }
