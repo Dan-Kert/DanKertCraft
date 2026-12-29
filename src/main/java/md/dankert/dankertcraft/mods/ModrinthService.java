@@ -1,32 +1,13 @@
 package md.dankert.dankertcraft.mods;
 
-import com.google.gson.Gson;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
-import md.dankert.dankertcraft.utils.LogService;
-import md.dankert.dankertcraft.utils.NetworkService;
-
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * ModrinthService — единственная точка входа для работы с Modrinth API.
- * Объединяет функциональность ModAPI, ModModels и ModrinthAPI.
- * Все DTO-модели являются статическими вложенными классами.
- */
-public class ModrinthService {
-    private static final String API_URL = "https://api.modrinth.com/v2";
-    private static final Gson gson = new Gson();
+/** Compatibility facade for legacy Modrinth UI call sites. Network behavior lives in ModrinthClient. */
+public final class ModrinthService {
+    private static final ModrinthClient CLIENT = new ModrinthClient();
 
-    // === DTO MODELS (Static Inner Classes) ===
-
-    public static class SearchResult {
-        public List<ModHit> hits;
-    }
-
-    public static class ModHit {
+    public static final class ModHit {
         public String project_id;
         public String title;
         public String description;
@@ -34,18 +15,7 @@ public class ModrinthService {
         public String author;
     }
 
-    public static class ModVersion {
-        public List<String> game_versions;
-        public List<String> loaders;
-        public List<ModFile> files;
-    }
-
-    public static class ModFile {
-        public String url;
-        public String filename;
-    }
-
-    public static class ModInfo {
+    public static final class ModInfo {
         public String id;
         public String name;
         public String description;
@@ -58,140 +28,59 @@ public class ModrinthService {
         public String loaders;
         public long downloads;
 
-        @Override
-        public String toString() {
-            return name + " (" + downloads + " скачиваний)";
-        }
+        @Override public String toString() { return name + " (" + downloads + " скачиваний)"; }
     }
 
-    // === PUBLIC API ===
-
-    /**
-     * Поиск модов по названию с учетом версии и загрузчика (Fabric)
-     */
-    public static List<ModHit> searchMods(String query, String mcVersion) {
+    public static List<ModHit> searchMods(String query, String gameVersion) {
         try {
-            String encodedQuery = URLEncoder.encode(query, StandardCharsets.UTF_8);
-            String facets = URLEncoder.encode("[[\"categories:fabric\"],[\"versions:" + mcVersion + "\"],[\"project_type:mod\"]]", StandardCharsets.UTF_8);
-            String urlString = API_URL + "/search?query=" + encodedQuery + "&facets=" + facets + "&limit=20";
-
-            String json = NetworkService.downloadToString(urlString);
-            SearchResult result = gson.fromJson(json, SearchResult.class);
-            return result != null ? result.hits : new ArrayList<>();
-        } catch (Exception e) {
-            LogService.error("[ModrinthService] Ошибка при поиске модов (запрос: " + query + ")", e);
-            return new ArrayList<>();
-        }
+            ModrinthClient.SearchPage page = CLIENT.search(query, gameVersion, "fabric", "relevance", 0, 20, null, true);
+            List<ModHit> hits = new ArrayList<>();
+            if (page != null && page.hits != null) for (ModrinthClient.SearchHit project : page.hits) hits.add(toHit(project));
+            return hits;
+        } catch (Exception ignored) { return new ArrayList<>(); }
     }
 
-    /**
-     * Получение прямой ссылки на скачивание JAR файла
-     */
-    public static String getBestDownloadLink(String projectId, String mcVersion) {
-        try {
-            String url = API_URL + "/project/" + projectId + "/version";
-            String response = NetworkService.downloadToString(url);
-            ModVersion[] versions = gson.fromJson(response, ModVersion[].class);
-
-            for (ModVersion v : versions) {
-                if (v.game_versions.contains(mcVersion) && v.loaders.contains("fabric")) {
-                    if (!v.files.isEmpty()) {
-                        return v.files.get(0).url;
-                    }
-                }
-            }
-        } catch (Exception e) {
-            LogService.error("[ModrinthService] Ошибка при получении ссылки на скачивание модуля: " + projectId, e);
-        }
-        return null;
+    public static String getBestDownloadLink(String projectId, String gameVersion) {
+        return getLatestDownloadUrl(projectId, gameVersion, "fabric");
     }
 
-    /**
-     * Поиск модов с расширенными фильтрами (версия, загрузчик)
-     */
     public static List<ModInfo> searchModsAdvanced(String query, String gameVersion, String loader) throws Exception {
+        ModrinthClient.SearchPage page = CLIENT.search(query, gameVersion, loader, "relevance", 0, 20, null, true);
         List<ModInfo> results = new ArrayList<>();
-
-        List<String> facetList = new ArrayList<>();
-        facetList.add("[\"categories:" + loader.toLowerCase() + "\"]");
-        facetList.add("[\"project_type:mod\"]");
-
-        if (gameVersion != null && !gameVersion.isEmpty()) {
-            facetList.add("[\"versions:" + gameVersion + "\"]");
-        }
-
-        String facetsJson = "[" + String.join(",", facetList) + "]";
-        String fullUrl = API_URL + "/search?query=" + encode(query) +
-                "&facets=" + encode(facetsJson) +
-                "&limit=20";
-
-        LogService.info("[ModrinthService] Запрос: " + fullUrl);
-
-        try {
-            String response = NetworkService.downloadToString(fullUrl);
-            JsonObject json = gson.fromJson(response, JsonObject.class);
-            JsonArray hits = json.getAsJsonArray("hits");
-
-            for (int i = 0; i < hits.size(); i++) {
-                ModInfo mod = parseModInfo(hits.get(i).getAsJsonObject());
-                if (mod != null) results.add(mod);
-            }
-        } catch (Exception e) {
-            LogService.error("[ModrinthService] Ошибка: " + e.getMessage());
-            throw e;
-        }
-
+        if (page != null && page.hits != null) for (ModrinthClient.SearchHit project : page.hits) results.add(toInfo(project));
         return results;
     }
 
-    /**
-     * Получение последней ссылки на скачивание для специфичной версии игры и загрузчика
-     */
-    public static String getLatestDownloadUrl(String modId, String gameVersion, String loader) throws Exception {
-        String gv = encode("[\"" + gameVersion + "\"]");
-        String l = encode("[\"" + loader.toLowerCase() + "\"]");
-        String url = API_URL + "/project/" + modId + "/version?game_versions=" + gv + "&loaders=" + l;
-
+    public static String getLatestDownloadUrl(String projectId, String gameVersion, String loader) {
         try {
-            String response = NetworkService.downloadToString(url);
-            JsonArray versions = gson.fromJson(response, JsonArray.class);
-
-            if (versions.size() > 0) {
-                JsonObject latestVersion = versions.get(0).getAsJsonObject();
-                JsonArray files = latestVersion.getAsJsonArray("files");
-
-                if (files.size() > 0) {
-                    return files.get(0).getAsJsonObject().get("url").getAsString();
-                }
+            for (ModrinthClient.Version version : CLIENT.versions(projectId, gameVersion, loader)) {
+                if (version.files == null || version.files.isEmpty()) continue;
+                ModrinthClient.ModFile file = version.files.stream().filter(item -> item.primary).findFirst().orElse(version.files.get(0));
+                return file.url;
             }
-        } catch (Exception e) {
-            LogService.error("[ModrinthService] Ошибка получения URL: " + e.getMessage());
-        }
+        } catch (Exception ignored) { }
         return null;
     }
 
-    // === PRIVATE HELPER METHODS ===
-
-    private static ModInfo parseModInfo(JsonObject obj) {
-        try {
-            ModInfo mod = new ModInfo();
-            mod.id = obj.get("project_id").getAsString();
-            mod.name = obj.get("title").getAsString();
-            mod.description = getStr(obj, "description");
-            mod.author = getStr(obj, "author");
-            mod.imageUrl = getStr(obj, "icon_url");
-            mod.downloads = obj.has("downloads") ? obj.get("downloads").getAsLong() : 0;
-            return mod;
-        } catch (Exception e) {
-            return null;
-        }
+    private static ModHit toHit(ModrinthClient.SearchHit project) {
+        ModHit hit = new ModHit();
+        hit.project_id = project.project_id;
+        hit.title = project.title;
+        hit.description = project.description;
+        hit.icon_url = project.icon_url;
+        hit.author = project.author;
+        return hit;
     }
 
-    private static String getStr(JsonObject obj, String key) {
-        return (obj.has(key) && !obj.get(key).isJsonNull()) ? obj.get(key).getAsString() : "";
-    }
-
-    private static String encode(String str) {
-        return URLEncoder.encode(str, StandardCharsets.UTF_8);
+    private static ModInfo toInfo(ModrinthClient.SearchHit project) {
+        ModInfo info = new ModInfo();
+        info.id = project.project_id;
+        info.name = project.title;
+        info.description = project.description;
+        info.author = project.author;
+        info.imageUrl = project.icon_url;
+        info.projectUrl = "https://modrinth.com/mod/" + (project.slug == null ? info.id : project.slug);
+        info.downloads = project.downloads;
+        return info;
     }
 }
