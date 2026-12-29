@@ -1,13 +1,20 @@
 package md.dankert.dankertcraft.ui;
 
+import javafx.application.Platform;
 import javafx.concurrent.Task;
 import md.dankert.dankertcraft.core.ProgressListener;
+import md.dankert.dankertcraft.core.ProgressInfo;
 import md.dankert.dankertcraft.core.MinecraftInstaller;
 import md.dankert.dankertcraft.core.InstallContext;
 import md.dankert.dankertcraft.utils.LanguageStrings;
 import java.io.*;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.ReadOnlyObjectProperty;
+import javafx.beans.property.SimpleObjectProperty;
 
 public class DownloadTask extends Task<Void> implements ProgressListener {
     private final String url;
@@ -17,15 +24,12 @@ public class DownloadTask extends Task<Void> implements ProgressListener {
 
     private volatile boolean paused = false;
 
-    // Переменные для расчета скорости
-    private long lastTime = System.currentTimeMillis();
-    private long lastBytes = 0;
-    private double currentSpeed = 0;
-
-    // Состояние процесса
-    private String currentStage = LanguageStrings.get("label.preparation");
-    private int currentFileCount = 0;
-    private int totalFileCount = 0;
+    private final ObjectProperty<ProgressInfo> progressInfo = new SimpleObjectProperty<>(
+            new ProgressInfo(LanguageStrings.get("label.preparation"), 0, 0, 0, 0, 0, -1));
+    private final Deque<long[]> speedSamples = new ArrayDeque<>();
+    private volatile long lastUiPublishNanos;
+    private volatile ProgressInfo latestInfo = progressInfo.get();
+    private volatile long externallyExpectedBytes;
 
     public DownloadTask(String url, File destination) {
         this.url = url;
@@ -41,35 +45,64 @@ public class DownloadTask extends Task<Void> implements ProgressListener {
         if (context != null) context.setListener(this);
     }
 
+    public ReadOnlyObjectProperty<ProgressInfo> progressInfoProperty() {
+        return progressInfo;
+    }
+
+    @Override
+    public void onExpectedBytes(long totalBytes) {
+        long next = Math.max(0, totalBytes);
+        long previous = externallyExpectedBytes;
+        if (next > previous && installContext != null) installContext.addExpectedBytes(next - previous);
+        externallyExpectedBytes = Math.max(previous, next);
+    }
+
     // --- МЕТОДЫ ИНТЕРФЕЙСА ProgressListener ---
     @Override
     public void onProgress(String stage, int current, int total, long totalBytesSession) {
-        this.currentStage = stage;
-        this.currentFileCount = current;
-        this.totalFileCount = total;
+        ProgressInfo info = new ProgressInfo(stage, current, total, Math.max(0, totalBytesSession),
+                installContext == null ? 0 : installContext.getTotalBytesExpected(), 0, -1);
+        onProgress(info);
+    }
 
-        // Расчет скорости раз в 500мс
-        long now = System.currentTimeMillis();
-        if (now - lastTime >= 500) {
-            long diff = totalBytesSession - lastBytes;
-            double seconds = (now - lastTime) / 1000.0;
-            if (seconds > 0) {
-                currentSpeed = (diff / seconds) / (1024.0 * 1024.0);
-            }
-
-            lastBytes = totalBytesSession;
-            lastTime = now;
+    @Override
+    public void onProgress(ProgressInfo rawInfo) {
+        long now = System.nanoTime();
+        long bytesDone = Math.max(rawInfo.bytesDone(), latestInfo.bytesDone());
+        double speed = sampleSpeed(bytesDone, now);
+        long eta = -1;
+        if (now - startedNanos >= 2_000_000_000L && speed > 0 && rawInfo.bytesTotal() > bytesDone) {
+            eta = Math.max(0, Math.round((rawInfo.bytesTotal() - bytesDone) / speed));
         }
+        ProgressInfo info = new ProgressInfo(rawInfo.stage(), rawInfo.filesDone(), rawInfo.filesTotal(),
+                bytesDone, rawInfo.bytesTotal(), speed, eta);
+        latestInfo = info;
+        if (info.bytesTotal() > 0) updateProgress(Math.min(info.bytesDone(), info.bytesTotal()), info.bytesTotal());
+        else if (info.filesTotal() > 0) updateProgress(info.filesDone(), info.filesTotal());
 
-        // Обновляем прогресс-бар (по файлам)
-        if (total > 0) {
-            updateProgress(current, total);
-        }
+        updateMessage(info.stage() + " | " + info.filesDone() + " / " + info.filesTotal());
+        publishThrottled(info, now);
+    }
 
-        // Формируем сообщение для StatusBar: "Этап|Файлы|Скорость"
-        String speedStr = String.format("%.2f MB/s", currentSpeed);
-        String filesStr = current + " / " + total;
-        updateMessage(currentStage + "|" + filesStr + "|" + speedStr);
+    private final long startedNanos = System.nanoTime();
+
+    private synchronized double sampleSpeed(long bytes, long now) {
+        speedSamples.addLast(new long[]{now, bytes});
+        long cutoff = now - 3_000_000_000L;
+        while (speedSamples.size() > 1 && speedSamples.peekFirst()[0] < cutoff) speedSamples.removeFirst();
+        if (speedSamples.size() < 2) return 0;
+        long[] first = speedSamples.peekFirst();
+        long[] last = speedSamples.peekLast();
+        long elapsed = last[0] - first[0];
+        return elapsed <= 0 || last[1] < first[1] ? 0 : (last[1] - first[1]) * 1_000_000_000.0 / elapsed;
+    }
+
+    private synchronized void publishThrottled(ProgressInfo info, long now) {
+        boolean complete = info.bytesTotal() > 0 && info.bytesDone() >= info.bytesTotal()
+                || info.filesTotal() > 0 && info.filesDone() >= info.filesTotal();
+        if (now - lastUiPublishNanos < 200_000_000L && !complete) return;
+        lastUiPublishNanos = now;
+        Platform.runLater(() -> progressInfo.set(info));
     }
 
     // --- УПРАВЛЕНИЕ ПОТОКОМ ---
@@ -78,7 +111,8 @@ public class DownloadTask extends Task<Void> implements ProgressListener {
         if (installer != null && installContext != null) {
             installer.setPaused(installContext, true);
         }
-        updateMessage(currentStage + "|" + currentFileCount + "/" + totalFileCount + "|Пауза");
+        ProgressInfo current = latestInfo;
+        updateMessage(current.stage() + " | Пауза");
     }
 
     public void resume() { 
@@ -135,7 +169,8 @@ public class DownloadTask extends Task<Void> implements ProgressListener {
                 downloaded += read;
 
                 // Используем наш же метод для обновления UI
-                onProgress(LanguageStrings.get("label.downloading.file"), (int)downloaded, (int)fileSize, downloaded);
+                onProgress(new ProgressInfo(LanguageStrings.get("label.downloading.file"), 0, 0,
+                    downloaded, Math.max(0, fileSize), 0, -1));
             }
         }
     }

@@ -10,9 +10,14 @@ import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.*;
 import javafx.stage.Stage;
 import javafx.util.Duration;
+import javafx.beans.value.ChangeListener;
+import md.dankert.dankertcraft.core.ProgressInfo;
 import md.dankert.dankertcraft.utils.LanguageStrings;
+import md.dankert.dankertcraft.utils.IconProvider;
+import java.text.NumberFormat;
+import java.util.Locale;
 
-public class DownloadStatusBar extends HBox {
+public class DownloadStatusBar extends VBox {
     private final ProgressBar progressBar = new ProgressBar();
     private final Label titleLabel = new Label();
     
@@ -23,48 +28,58 @@ public class DownloadStatusBar extends HBox {
     private final Label filesLabel = new Label();      // "150 / 450"
     private final Label speedLabel = new Label();      // "12.4 MB/s"
     private final Label etaLabel = new Label();        // "ETA: 00:01"
+    private final Label detailsLabel = new Label("—");
     private final Label percentLabel = new Label("0%");
 
-    private final Button cancelBtn = new Button("✕ Отмена");
-    private final Button logBtn = new Button("📋 Лог");
+    private final Button cancelBtn = new Button("Отмена");
+    private final Button logBtn = new Button("Лог");
     private final Button retryBtn = new Button();
     private final Button closeErrorBtn = new Button();
     private Runnable retryAction;
     private Runnable closeErrorAction;
+    private DownloadTask activeTask;
+    private ChangeListener<ProgressInfo> progressListener;
+    private ChangeListener<String> taskTitleListener;
 
     private final TextArea logArea = new TextArea(); // Для терминала
     private Stage logStage;
 
     public DownloadStatusBar() {
         this.setAlignment(Pos.CENTER_LEFT);
-        this.setSpacing(12);
-        this.setPadding(new Insets(10, 20, 10, 20));
+        this.setSpacing(4);
+        this.setPadding(new Insets(6, 14, 6, 14));
+        this.setMinHeight(68);
+        this.setPrefHeight(68);
+        this.setMaxHeight(68);
         // Используем цвет из главного меню для консистентности
-        this.setStyle("-fx-background-color: #0d1117; -fx-border-color: #333; -fx-border-width: 1 0 0 0;");
+        this.setStyle("-fx-background-color: " + Themes.Colors.BG_PRIMARY + "; -fx-border-color: " + Themes.Colors.BORDER_COLOR + "; -fx-border-width: 1 0 0 0;");
         // КРИТИЧНО: Скрываем полностью при инициализации
         this.setVisible(false);
         this.setManaged(false);
 
         // Настройка элементов
-        progressBar.setPrefWidth(180);
-        progressBar.setPrefHeight(12);
+        progressBar.setMaxWidth(Double.MAX_VALUE);
+        progressBar.setPrefHeight(6);
+        progressBar.setMinHeight(6);
+        progressBar.setMaxHeight(6);
 
-        titleLabel.setStyle("-fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 13px;");
-        stageLabel.setStyle("-fx-text-fill: #aaa; -fx-font-size: 11px;");
-        filesLabel.setStyle("-fx-text-fill: #888; -fx-font-size: 11px;");
-        speedLabel.setStyle("-fx-text-fill: #27ae60; -fx-font-size: 11px; -fx-font-weight: bold;");
+        titleLabel.setStyle("-fx-text-fill: " + Themes.Colors.TEXT_PRIMARY + "; -fx-font-weight: bold; -fx-font-size: 13px;");
+        stageLabel.setStyle("-fx-text-fill: " + Themes.Colors.TEXT_SECONDARY + "; -fx-font-size: 11px;");
+        stageLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
+        filesLabel.setStyle("-fx-text-fill: " + Themes.Colors.TEXT_SECONDARY + "; -fx-font-size: 10px; -fx-font-family: monospace; -fx-min-height: 14px; -fx-pref-height: 14px;");
+        speedLabel.setStyle("-fx-text-fill: " + Themes.Colors.SUCCESS_COLOR + "; -fx-font-size: 11px; -fx-font-family: monospace;");
         percentLabel.setStyle("-fx-text-fill: white; -fx-font-weight: bold; -fx-min-width: 45px;");
         etaLabel.setStyle("-fx-text-fill: #999; -fx-font-size: 11px;");
         etaLabel.setVisible(false);
-        etaLabel.setManaged(false);
+        etaLabel.setManaged(true);
 
-        String btnStyle = "-fx-background-color: #2a5f8d; -fx-text-fill: white; -fx-cursor: hand; -fx-background-radius: 4; -fx-padding: 5 10 5 10; -fx-font-size: 11px;";
+        String btnStyle = "-fx-background-color: " + Themes.Colors.BUTTON_INFO + "; -fx-text-fill: white; -fx-cursor: hand; -fx-background-radius: 4; -fx-padding: 5 10 5 10; -fx-font-size: 11px;";
         logBtn.setStyle(btnStyle);
-        cancelBtn.setStyle("-fx-background-color: #8e1a1a; -fx-text-fill: white; -fx-cursor: hand; -fx-background-radius: 4; -fx-padding: 5 10 5 10; -fx-font-size: 11px;");
+        cancelBtn.setStyle("-fx-background-color: " + Themes.Colors.BUTTON_DANGER + "; -fx-text-fill: white; -fx-cursor: hand; -fx-background-radius: 4; -fx-padding: 5 10 5 10; -fx-font-size: 11px;");
         retryBtn.setText("Повторить");
         closeErrorBtn.setText(t("close"));
-        retryBtn.setStyle("-fx-background-color: #2a5f8d; -fx-text-fill: white; -fx-cursor: hand; -fx-background-radius: 4; -fx-padding: 5 10 5 10; -fx-font-size: 11px;");
-        closeErrorBtn.setStyle("-fx-background-color: #8e1a1a; -fx-text-fill: white; -fx-cursor: hand; -fx-background-radius: 4; -fx-padding: 5 10 5 10; -fx-font-size: 11px;");
+        retryBtn.setStyle(btnStyle);
+        closeErrorBtn.setStyle("-fx-background-color: " + Themes.Colors.BUTTON_DANGER + "; -fx-text-fill: white; -fx-cursor: hand; -fx-background-radius: 4; -fx-padding: 5 10 5 10; -fx-font-size: 11px;");
         retryBtn.setMinWidth(Region.USE_PREF_SIZE);
         closeErrorBtn.setMinWidth(Region.USE_PREF_SIZE);
         retryBtn.setVisible(false);
@@ -74,16 +89,17 @@ public class DownloadStatusBar extends HBox {
         retryBtn.setOnAction(e -> { if (retryAction != null) retryAction.run(); });
         closeErrorBtn.setOnAction(e -> { if (closeErrorAction != null) closeErrorAction.run(); });
 
-        // Группировка текстовой информации
-        VBox mainInfo = new VBox(2, titleLabel, stageLabel);
+        VBox mainInfo = new VBox(1, titleLabel, stageLabel);
         mainInfo.setAlignment(Pos.CENTER_LEFT);
-
-        VBox sideInfo = new VBox(2, speedLabel, filesLabel, etaLabel);
-        sideInfo.setAlignment(Pos.CENTER_RIGHT);
         HBox.setHgrow(mainInfo, Priority.ALWAYS);
-
-        this.getChildren().addAll(logBtn, mainInfo, sideInfo, progressBar, percentLabel, cancelBtn,
-            retryBtn, closeErrorBtn);
+        HBox topRow = new HBox(10, logBtn, mainInfo, percentLabel, cancelBtn, retryBtn, closeErrorBtn);
+        topRow.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(progressBar, Priority.ALWAYS);
+        detailsLabel.setStyle("-fx-text-fill: " + Themes.Colors.TEXT_SECONDARY + "; -fx-font-size: 10px; -fx-font-family: monospace; -fx-min-height: 14px; -fx-pref-height: 14px;");
+        detailsLabel.setMinHeight(14);
+        detailsLabel.setPrefHeight(14);
+        detailsLabel.setMaxHeight(14);
+        this.getChildren().addAll(topRow, progressBar, detailsLabel);
 
         setupLogWindow();
     }
@@ -106,18 +122,20 @@ logArea.setStyle("-fx-control-inner-background: " + Themes.Colors.BG_SECONDARY +
                 // use primary background from main theme
                 logLayout.setStyle("-fx-background-color: " + Themes.Colors.BG_PRIMARY + ";");
                 
-                Label titleLabel = new Label("📋 Логирование процесса установки");
+                Label titleLabel = new Label("Логирование процесса установки");
                 titleLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: " + Themes.Colors.TEXT_PRIMARY + ";");
+                titleLabel.setGraphic(IconProvider.getIcon(IconProvider.CLIPBOARD, 18));
+                titleLabel.setGraphicTextGap(8);
                 
                 HBox buttonBox = new HBox(10);
                 buttonBox.setAlignment(Pos.CENTER_RIGHT);
                 
                 Button clearBtn = new Button("Очистить");
-                clearBtn.setStyle("-fx-background-color: #2a2a2a; -fx-text-fill: white; -fx-cursor: hand; -fx-padding: 5 15 5 15;");
+                    clearBtn.setStyle("-fx-background-color: " + Themes.Colors.BUTTON_SECONDARY + "; -fx-text-fill: white; -fx-cursor: hand; -fx-padding: 5 15 5 15;");
                 clearBtn.setOnAction(ae -> logArea.clear());
                 
                 Button copyBtn = new Button("Копировать");
-                copyBtn.setStyle("-fx-background-color: #2a2a2a; -fx-text-fill: white; -fx-cursor: hand; -fx-padding: 5 15 5 15;");
+                copyBtn.setStyle("-fx-background-color: " + Themes.Colors.BUTTON_SECONDARY + "; -fx-text-fill: white; -fx-cursor: hand; -fx-padding: 5 15 5 15;");
                 copyBtn.setOnAction(ae -> {
                     String text = logArea.getSelectedText();
                     if (text == null || text.isEmpty()) {
@@ -135,6 +153,7 @@ logArea.setStyle("-fx-control-inner-background: " + Themes.Colors.BG_SECONDARY +
                 logLayout.getChildren().addAll(titleLabel, logArea, buttonBox);
                 
                 logStage.setScene(new Scene(logLayout));
+                md.dankert.dankertcraft.utils.UIHelper.configureStage(logStage);
                 logStage.setOnCloseRequest(w -> {
                     // Ничего не делаем, окно просто закрывается
                 });
@@ -151,6 +170,11 @@ logArea.setStyle("-fx-control-inner-background: " + Themes.Colors.BG_SECONDARY +
     public void start(String title, DownloadTask task, Runnable onRetry, Runnable onErrorClose) {
         retryAction = onRetry;
         closeErrorAction = onErrorClose;
+        if (activeTask != null && progressListener != null) {
+            activeTask.progressInfoProperty().removeListener(progressListener);
+        }
+        if (activeTask != null && taskTitleListener != null) activeTask.titleProperty().removeListener(taskTitleListener);
+        activeTask = task;
         logArea.clear();
         progressBar.progressProperty().unbind();
         
@@ -161,7 +185,7 @@ logArea.setStyle("-fx-control-inner-background: " + Themes.Colors.BG_SECONDARY +
             // ИСПРАВЛЕНО: Вернулись на setVisible/setManaged (resetInternalState уже восстановил видимость детей)
             this.setVisible(true);
             this.setManaged(true);
-            titleLabel.setText(title);
+            titleLabel.setText(String.format(t("install.progress.title"), title));
             stageLabel.setText(t("label.stage.initializing"));
             // Принудительно пересчитываем CSS и layout всех элементов
             this.applyCss();
@@ -170,22 +194,18 @@ logArea.setStyle("-fx-control-inner-background: " + Themes.Colors.BG_SECONDARY +
 
         progressBar.progressProperty().bind(task.progressProperty());
 
-        // Слушатель для парсинга сообщения: "Stage|Files|Speed"
+        progressListener = (obs, oldInfo, info) -> updateProgressDisplay(info);
+        task.progressInfoProperty().addListener(progressListener);
+        updateProgressDisplay(task.progressInfoProperty().get());
+        taskTitleListener = (obs, oldTitle, newTitle) -> {
+            if (newTitle != null && !newTitle.isBlank()) titleLabel.setText(newTitle);
+        };
+        task.titleProperty().addListener(taskTitleListener);
+
+        // Текстовые сообщения идут в журнал отдельно и не используются для вычислений.
         task.messageProperty().addListener((obs, old, val) -> {
             if (val == null) return;
-
-            // Добавляем в лог
-            Platform.runLater(() -> logArea.appendText(val.replace("|", " - ") + "\n"));
-
-            String[] parts = val.split("\\|");
-            Platform.runLater(() -> {
-                if (parts.length >= 1) stageLabel.setText(parts[0]);
-                if (parts.length >= 2) {
-                    String raw = parts[1].trim();
-                    filesLabel.setText(formatFilesLabel(raw, task));
-                }
-                if (parts.length >= 3) speedLabel.setText(parts[2]);
-            });
+            Platform.runLater(() -> logArea.appendText(val + "\n"));
         });
 
         // Проценты
@@ -208,7 +228,7 @@ logArea.setStyle("-fx-control-inner-background: " + Themes.Colors.BG_SECONDARY +
         });
         task.setOnSucceeded(e -> {
             stageLabel.setText(t("label.stage.completed"));
-            speedLabel.setText("0.00 MB/s");
+            detailsLabel.setText("—");
             percentLabel.setText("100%");
             cancelBtn.setDisable(true);
             logBtn.setDisable(true);
@@ -228,7 +248,7 @@ logArea.setStyle("-fx-control-inner-background: " + Themes.Colors.BG_SECONDARY +
             double progress = task.getProgress();
             progressBar.setProgress(progress >= 0 && progress <= 1 ? progress : 0);
             stageLabel.setText(t("label.stage.error"));
-            stageLabel.setStyle("-fx-text-fill: #e74c3c;");
+            stageLabel.setStyle("-fx-text-fill: " + Themes.Colors.ERROR_COLOR + "; -fx-font-size: 11px;");
             String error = task.getException() == null ? t("label.stage.error") : task.getException().getMessage();
             if (error == null || error.trim().isEmpty()) error = t("label.stage.error");
             titleLabel.setText(error);
@@ -238,7 +258,7 @@ logArea.setStyle("-fx-control-inner-background: " + Themes.Colors.BG_SECONDARY +
             retryBtn.setManaged(retryAction != null);
             closeErrorBtn.setVisible(true);
             closeErrorBtn.setManaged(true);
-            this.setStyle("-fx-background-color: #250d0d; -fx-border-color: #8e1a1a; -fx-border-width: 1 0 0 0;");
+            this.setStyle("-fx-background-color: derive(" + Themes.Colors.BG_PRIMARY + ", -15%); -fx-border-color: " + Themes.Colors.ERROR_COLOR + "; -fx-border-width: 1 0 0 0;");
             logArea.appendText(t("label.critical.error") + " " + error + "\n");
         });
     }
@@ -263,7 +283,7 @@ logArea.setStyle("-fx-control-inner-background: " + Themes.Colors.BG_SECONDARY +
     }
 
     /**
-     * ✅ ПОЛНЫЙ ФИХ: Сбрасывает все внутренние состояния элементов UI перед переиспользованием.
+     * ПОЛНЫЙ ФИКС: Сбрасывает все внутренние состояния элементов UI перед переиспользованием.
      * Решает проблему когда бар появляется, но его содержимое невидимо при повторном запуске.
      */
     private void resetInternalState() {
@@ -276,11 +296,9 @@ logArea.setStyle("-fx-control-inner-background: " + Themes.Colors.BG_SECONDARY +
         // Сбросить значения и стили всех элементов
         percentLabel.setText("0%");
         stageLabel.setStyle("-fx-text-fill: #aaa; -fx-font-size: 11px;");
-        speedLabel.setText("0.00 MB/s");
-        filesLabel.setText("0 / 0");
+        detailsLabel.setText("—");
         etaLabel.setText("");
         etaLabel.setVisible(false);
-        etaLabel.setManaged(false);
         progressBar.setProgress(0);
         cancelBtn.setDisable(false);
         logBtn.setDisable(false);
@@ -290,72 +308,52 @@ logArea.setStyle("-fx-control-inner-background: " + Themes.Colors.BG_SECONDARY +
         retryBtn.setManaged(false);
         closeErrorBtn.setVisible(false);
         closeErrorBtn.setManaged(false);
-        this.setStyle("-fx-background-color: #0d1117; -fx-border-color: #333; -fx-border-width: 1 0 0 0;");
+        this.setStyle("-fx-background-color: " + Themes.Colors.BG_PRIMARY + "; -fx-border-color: " + Themes.Colors.BORDER_COLOR + "; -fx-border-width: 1 0 0 0;");
         this.setOpacity(1.0);
     }
 
-    // Форматируем метку файлов/байт и ETA, если возможно
-    private String formatFilesLabel(String raw, DownloadTask task) {
-        try {
-            // raw может быть либо "123 / 456" (файлы) либо "12345 / 67890" (байты)
-            String[] parts = raw.split("/");
-            if (parts.length >= 2) {
-                String left = parts[0].replaceAll("[^0-9]", "").trim();
-                String right = parts[1].replaceAll("[^0-9]", "").trim();
-                if (!left.isEmpty() && !right.isEmpty()) {
-                    long a = Long.parseLong(left);
-                    long b = Long.parseLong(right);
-                    // Если числа большие (>1000) трактуем как байты
-                    if (b > 1000) {
-                        String humanLeft = humanReadableBytes(a);
-                        String humanRight = humanReadableBytes(b);
-                        // Попробуем вычислить ETA по скорости из speedLabel (формат "X.XX MB/s")
-                        double speed = parseSpeedMbPerSec(speedLabel.getText());
-                        if (speed > 0 && a < b) {
-                            double remainMb = (b - a) / (1024.0 * 1024.0);
-                            long seconds = (long) Math.max(0, Math.round(remainMb / speed));
-                            etaLabel.setText("ETA: " + formatSeconds(seconds));
-                            etaLabel.setVisible(true);
-                            etaLabel.setManaged(true);
-                        } else {
-                            etaLabel.setText("");
-                            etaLabel.setVisible(false);
-                            etaLabel.setManaged(false);
-                        }
-                        return humanLeft + " / " + humanRight;
-                    } else {
-                        // Файловый формат
-                        etaLabel.setVisible(false);
-                        etaLabel.setManaged(false);
-                        return a + " / " + b;
-                    }
-                }
-            }
-        } catch (Exception e) {
-            // ignore parsing errors
-        }
-        etaLabel.setVisible(false);
-        etaLabel.setManaged(false);
-        return raw;
+    private void updateProgressDisplay(ProgressInfo info) {
+        if (info == null) return;
+        stageLabel.setText(info.stage());
+        StringBuilder details = new StringBuilder();
+        if (info.speedBytesPerSec() > 0) details.append(formatSpeed(info.speedBytesPerSec()));
+        if (info.bytesTotal() > 0) appendDetail(details, humanReadableBytes(info.bytesDone()) + " / " + humanReadableBytes(info.bytesTotal()));
+        if (info.etaSeconds() >= 0) appendDetail(details, String.format(t("install.progress.eta"), formatSeconds(info.etaSeconds())));
+        if (info.filesTotal() > 0) appendDetail(details, String.format(t("install.progress.files"), info.filesDone(), info.filesTotal()));
+        detailsLabel.setText(details.length() == 0 ? "—" : details.toString());
+    }
+
+    private static void appendDetail(StringBuilder builder, String value) {
+        if (builder.length() > 0) builder.append(" · ");
+        builder.append(value);
     }
 
     private static String humanReadableBytes(long bytes) {
-        if (bytes < 1024) return bytes + " B";
-        int exp = (int) (Math.log(bytes) / Math.log(1024));
-        String pre = "KMGTPE".charAt(exp-1) + "i";
-        double val = bytes / Math.pow(1024, exp);
-        return String.format("%.2f %sB", val, pre);
+        if (bytes < 1000) return String.format("%d %s", bytes, LanguageStrings.get("install.progress.unit.b"));
+        int exp = Math.min(4, (int) (Math.log(bytes) / Math.log(1000)));
+        String[] units = {"", LanguageStrings.get("install.progress.unit.kb"),
+                LanguageStrings.get("install.progress.unit.mb"), LanguageStrings.get("install.progress.unit.gb"), "ТБ"};
+        return number(bytes / Math.pow(1000, exp)) + " " + units[exp];
     }
 
-    private static double parseSpeedMbPerSec(String text) {
-        try {
-            if (text == null) return 0;
-            text = text.trim();
-            if (text.endsWith("MB/s")) {
-                return Double.parseDouble(text.replace("MB/s", "").trim());
-            }
-        } catch (Exception ignored) {}
-        return 0;
+    private static String formatSpeed(double bytesPerSecond) {
+        String unit = LanguageStrings.get("install.progress.unit.bps");
+        double value = bytesPerSecond;
+        if (value >= 1_000_000) {
+            value /= 1_000_000;
+            unit = LanguageStrings.get("install.progress.unit.mbps");
+        } else if (value >= 1_000) {
+            value /= 1_000;
+            unit = LanguageStrings.get("install.progress.unit.kbps");
+        }
+        return number(value) + " " + unit;
+    }
+
+    private static String number(double value) {
+        NumberFormat format = NumberFormat.getNumberInstance(Locale.forLanguageTag(LanguageStrings.getCurrentLanguage()));
+        format.setMinimumFractionDigits(1);
+        format.setMaximumFractionDigits(1);
+        return format.format(value);
     }
 
     private static String formatSeconds(long s) {

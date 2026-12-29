@@ -63,6 +63,10 @@ public class JavaService {
     }
 
     public String installJavaRuntime(int version) throws IOException {
+        return installJavaRuntime(version, null, null);
+    }
+
+    public String installJavaRuntime(int version, ProgressListener listener, InstallContext context) throws IOException {
         ReentrantLock lock = INSTALL_LOCKS.computeIfAbsent(version, ignored -> new ReentrantLock());
         try {
             lock.lockInterruptibly();
@@ -93,7 +97,7 @@ public class JavaService {
                 }
             }
 
-            installJavaLocked(version, targetDir, null);
+            installJavaLocked(version, targetDir, listener, context);
             if (!javaBin.isFile() || !javaBin.canExecute()) {
                 throw new IOException("Не найден исполняемый Java-бинарник в " + javaBin.getAbsolutePath());
             }
@@ -106,7 +110,8 @@ public class JavaService {
         }
     }
 
-    private void installJavaLocked(int version, File targetDir, ProgressListener listener) throws IOException {
+    private void installJavaLocked(int version, File targetDir, ProgressListener listener,
+                                   InstallContext context) throws IOException {
         File runtimeDir = targetDir.getParentFile();
         File tempDir = new File(runtimeDir, ".tmp-java" + version);
         List<String> sourceErrors = new ArrayList<>();
@@ -123,13 +128,20 @@ public class JavaService {
                     if (tempDir.exists()) throw new IOException("Не удалось очистить " + tempDir.getAbsolutePath());
                     Files.createDirectories(tempDir.toPath());
                     LogService.info("[JavaService] Скачивание Java " + version + " из " + source.name);
+                    if (context != null) context.publishProgress(LanguageStrings.get("progress.java.download"), 0, 0);
+                    final boolean[] expectedSizeReported = {false};
                     NetworkService.downloadFile(source.downloadUrl, tmpFile.getAbsolutePath(),
                             source.sha256, "SHA-256", (downloaded, total) -> {
-                        if (listener != null && total > 0) {
+                        if (total > 0 && !expectedSizeReported[0]) {
+                            if (context != null) context.addExpectedBytes(total);
+                            else if (listener != null) listener.onExpectedBytes(total);
+                            expectedSizeReported[0] = true;
+                        }
+                        if (listener != null && context == null && total > 0) {
                             int pct = (int) ((downloaded * 100) / total);
                             listener.onProgress(LanguageStrings.get("progress.java.download") + " " + version + "... " + pct + "%", pct, 100, downloaded);
                         }
-                    });
+                    }, context);
                     checkInstallCancelled();
 
                     if (source.extension.equals(".zip")) {

@@ -31,6 +31,7 @@ public final class NetworkService {
 
     public interface CancellationToken {
         boolean isCancelled();
+        default void addDownloadedBytes(long count) { }
     }
 
     public interface ProgressListener {
@@ -75,6 +76,12 @@ public final class NetworkService {
     public static void downloadFile(String url, String destination, String expectedHash,
                                     String hashAlgorithm, ProgressListener listener,
                                     CancellationToken token) throws IOException {
+        downloadFile(url, destination, expectedHash, hashAlgorithm, listener, token, -1);
+    }
+
+    public static void downloadFile(String url, String destination, String expectedHash,
+                                    String hashAlgorithm, ProgressListener listener,
+                                    CancellationToken token, long maxBytes) throws IOException {
         File target = new File(destination);
         File parent = target.getParentFile();
         if (parent != null) Files.createDirectories(parent.toPath());
@@ -88,7 +95,7 @@ public final class NetworkService {
                     throw new CancelledIOException("Загрузка прервана");
                 }
                 try {
-                    downloadAttempt(url, destinationPath, partPath, expectedHash, hashAlgorithm, listener, token);
+                    downloadAttempt(url, destinationPath, partPath, expectedHash, hashAlgorithm, listener, token, maxBytes);
                     return;
                 } catch (IOException e) {
                     lastError = e;
@@ -123,7 +130,8 @@ public final class NetworkService {
 
     private static void downloadAttempt(String originalUrl, Path destination, Path partPath,
                                         String expectedHash, String hashAlgorithm,
-                                        ProgressListener listener, CancellationToken token) throws IOException {
+                                        ProgressListener listener, CancellationToken token,
+                                        long maxBytes) throws IOException {
         HttpURLConnection connection = null;
         try {
             URL currentUrl = new URL(originalUrl);
@@ -147,7 +155,12 @@ public final class NetworkService {
                     if (location == null || redirects++ >= 10) {
                         throw new HttpStatusIOException("Слишком много редиректов или отсутствует Location", 0);
                     }
-                    currentUrl = new URL(currentUrl, location);
+                    URL nextUrl = new URL(currentUrl, location);
+                    if ("https".equalsIgnoreCase(currentUrl.getProtocol())
+                            && !"https".equalsIgnoreCase(nextUrl.getProtocol())) {
+                        throw new HttpStatusIOException("Запрещён HTTPS-редирект на незащищённое соединение", 0);
+                    }
+                    currentUrl = nextUrl;
                     continue;
                 }
                 if (responseCode != HttpURLConnection.HTTP_OK) {
@@ -155,6 +168,9 @@ public final class NetworkService {
                 }
 
                 long expectedSize = connection.getContentLengthLong();
+                if (maxBytes > 0 && expectedSize > maxBytes) {
+                    throw new HttpStatusIOException("Загружаемый файл превышает допустимый размер", 413);
+                }
                 long downloaded = 0;
                 try (InputStream input = connection.getInputStream(); OutputStream output = Files.newOutputStream(partPath)) {
                     byte[] buffer = new byte[8192];
@@ -163,8 +179,12 @@ public final class NetworkService {
                         if (Thread.currentThread().isInterrupted() || isCancelled(token)) {
                             throw new CancelledIOException("Загрузка прервана");
                         }
+                        if (maxBytes > 0 && downloaded + count > maxBytes) {
+                            throw new HttpStatusIOException("Загружаемый файл превышает допустимый размер", 413);
+                        }
                         output.write(buffer, 0, count);
                         downloaded += count;
+                        if (token != null) token.addDownloadedBytes(count);
                         if (listener != null && expectedSize > 0) listener.onProgress(downloaded, expectedSize);
                     }
                 }
@@ -308,7 +328,7 @@ public final class NetworkService {
 
     public static String calculateSHA1(File file) throws IOException { return calculateHash(file, "SHA-1"); }
 
-    private static String calculateHash(File file, String algorithm) throws IOException {
+    public static String calculateHash(File file, String algorithm) throws IOException {
         java.security.MessageDigest digest;
         try {
             digest = java.security.MessageDigest.getInstance(algorithm);
