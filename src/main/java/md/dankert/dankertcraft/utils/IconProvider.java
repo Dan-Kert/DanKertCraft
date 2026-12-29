@@ -19,7 +19,7 @@ import javafx.scene.layout.VBox;
  * Все иконки находятся в /resources/icons/
  */
 public class IconProvider {
-    
+
     private static final String ICONS_PATH = "/icons/";
     
     // Status icons
@@ -35,6 +35,7 @@ public class IconProvider {
     public static final String EXPORT = "actions/export.png";
     public static final String EDIT = "actions/edit.png";
     public static final String PLAY = "actions/play.png";
+    public static final String ROCKET = "actions/rocket.png";
     
     // Navigation icons
     public static final String FOLDER = "nav/folder.png";
@@ -46,15 +47,24 @@ public class IconProvider {
     public static final String REFRESH = "tools/refresh.png";
     public static final String SEARCH = "tools/search.png";
     public static final String WRENCH = "tools/wrench.png";
+    public static final String SETTINGS = "tools/settings.png";
+    public static final String COFFEE = "tools/coffee.png";
+    public static final String PALETTE = "tools/palette.png";
+    public static final String EYE = "tools/eye.png";
+    public static final String ERASER = "tools/eraser.png";
     
     // Misc icons
     public static final String CLIPBOARD = "misc/clipboard.png";
     public static final String CLOSE = "misc/close.png";
     public static final String GAME = "misc/game.png";
+    public static final String FILE_TEXT = "misc/file-text.png";
     
     // World icons
     public static final String USER = "world/user.png";
     public static final String WEB = "world/web.png";
+
+    // Status icons
+    public static final String CHECK = "status/check.png";
     
     // Размеры иконок для UI элементов
     private static final int ICON_SIZE_SMALL = 14;
@@ -72,11 +82,12 @@ public class IconProvider {
      */
     public static ImageView getIcon(String iconPath, int size) {
         try {
-            Image image = new Image(IconProvider.class.getResourceAsStream(ICONS_PATH + iconPath));
+            Image image = new Image(IconProvider.class.getResourceAsStream(ICONS_PATH + iconPath), size * 2, size * 2, true, true);
             ImageView view = new ImageView(image);
             view.setFitWidth(size);
             view.setFitHeight(size);
             view.setPreserveRatio(true);
+            view.setSmooth(true);
             return view;
         } catch (Exception e) {
             LogService.warn("[IconProvider] Не удалось загрузить иконку: " + iconPath);
@@ -110,7 +121,7 @@ public class IconProvider {
      */
     public static Image loadImage(String iconPath) {
         try {
-            return new Image(IconProvider.class.getResourceAsStream(ICONS_PATH + iconPath));
+            return new Image(IconProvider.class.getResourceAsStream(ICONS_PATH + iconPath), 0, 0, true, true);
         } catch (Exception e) {
             LogService.warn("[IconProvider] Не удалось загрузить Image: " + iconPath);
             return null;
@@ -381,6 +392,7 @@ public class IconProvider {
             case "export" -> EXPORT;
             case "edit" -> EDIT;
             case "play" -> PLAY;
+            case "rocket" -> ROCKET;
             case "folder" -> FOLDER;
             case "image" -> IMAGE;
             case "mods" -> MODS;
@@ -388,11 +400,18 @@ public class IconProvider {
             case "refresh" -> REFRESH;
             case "search" -> SEARCH;
             case "wrench" -> WRENCH;
-            case "clipboard" -> CLIPBOARD;
-            case "close" -> CLOSE;
-            case "game" -> GAME;
-            case "user" -> USER;
-            case "web" -> WEB;
+            case "settings" -> SETTINGS;
+            case "coffee" -> COFFEE;
+            case "palette" -> PALETTE;
+            case "eye" -> EYE;
+            case "eraser" -> ERASER;
+             case "clipboard" -> CLIPBOARD;
+             case "close" -> CLOSE;
+             case "game" -> GAME;
+             case "file_text", "file-text" -> FILE_TEXT;
+             case "user" -> USER;
+             case "web" -> WEB;
+             case "check" -> CHECK;
             default -> null;
         };
     }
