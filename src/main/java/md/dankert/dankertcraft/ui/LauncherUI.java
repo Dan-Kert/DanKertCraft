@@ -74,9 +74,9 @@ public class LauncherUI extends Application {
         // 2. Инициализация UI компонентов
         sidebar = new Sidebar(
                 this::showHomeContent,
-                () -> new InstallWindow(this).show(),
+                this::showInstallPage,
                 this::showInstancePage,
-                () -> new SettingsWindow(this).show()
+                this::showSettingsPage
         );
         sidebar.setMinWidth(80);
         sidebar.setPrefWidth(80);
@@ -95,36 +95,6 @@ public class LauncherUI extends Application {
 
         Scene scene = new Scene(mainLayout, 1100, 750);
 
-        // 4. Стилизация
-        String css = "data:text/css," +
-                ".root { -fx-base: #121212; -fx-background: #121212; -fx-font-family: 'sans-serif'; }" +
-                ".label { -fx-text-fill: #ecf0f1; }" +
-                ".scroll-pane { -fx-background-color: transparent; -fx-background: transparent; }" +
-                ".scroll-pane .viewport { -fx-background-color: transparent; }" +
-                ".game-card {" +
-                "    -fx-background-color: rgba(255, 255, 255, 0.03);" + // Почти прозрачный белый (эффект стекла)
-                "    -fx-background-radius: 16;" +
-                "    -fx-border-color: rgba(255, 255, 255, 0.08);" +   // Очень тонкая светлая граница
-                "    -fx-border-radius: 16;" +
-                "    -fx-border-width: 1;" +
-                "}" +
-                ".game-card:hover {" +
-                "    -fx-background-color: rgba(255, 255, 255, 0.08);" + // Чуть ярче при наведении
-                "    -fx-border-color: rgba(255, 255, 255, 0.2);" +    // Граница становится заметнее
-                "    -fx-scale-x: 1.05; -fx-scale-y: 1.05;" +           // Плавное увеличение
-                "    -fx-cursor: hand;" +
-                "}" +
-                ".recent-card { -fx-background-color: #1e1e1e; -fx-background-radius: 8; }" +
-                ".recent-card:hover { -fx-background-color: #252525; -fx-cursor: hand; }";
-        scene.getStylesheets().add(css);
-
-        java.net.URL mainCssUrl = getClass().getResource("/styles/main.css");
-        if (mainCssUrl != null) {
-            scene.getStylesheets().add(mainCssUrl.toExternalForm());
-        } else {
-            LogService.info("CSS файл не найден: /styles/main.css — используется встроенный CSS");
-        }
-
         // 5. Настройка Stage (Окна)
         primaryStage.setTitle("DanKertCraft");
         
@@ -133,25 +103,7 @@ public class LauncherUI extends Application {
             primaryStage.initStyle(javafx.stage.StageStyle.DECORATED);
         } catch (Exception ignored) {}
 
-        // УСТАНОВКА ИКОНКИ: используем ТОЛЬКО PNG для JavaFX (не загружаем .ico)
-        try {
-            InputStream iconStream = getClass().getResourceAsStream("/icons/mak.png");
-            if (iconStream != null) {
-                primaryStage.getIcons().add(new Image(iconStream));
-                LogService.info("[UI] Иконка окна загружена: mak.png");
-            } else {
-                // Фоллбек на блок-иконку
-                InputStream fallback = getClass().getResourceAsStream("/icons/blocks/standart.png");
-                if (fallback != null) {
-                    primaryStage.getIcons().add(new Image(fallback));
-                    LogService.info("[UI] Иконка окна загружена: standart.png");
-                }
-            }
-        } catch (Exception e) {
-            LogService.warn("[UI] Ошибка загрузки иконки окна: " + e.getMessage());
-        }
-
-        primaryStage.setScene(scene);
+        md.dankert.dankertcraft.utils.UIHelper.configureStage(primaryStage, scene);
 
         // Не закрываем JVM при закрытии окна — поддерживаем фоновый режим и трей
         Platform.setImplicitExit(false);
@@ -205,8 +157,8 @@ public class LauncherUI extends Application {
 
         if (!InstanceConfigHelper.isInstalled(workDir, instanceName)) {
             launchesInProgress.remove(instanceName);
-            Platform.runLater(() -> new Alert(Alert.AlertType.WARNING,
-                    "Сборка не установлена до конца, установите её заново").show());
+                Platform.runLater(() -> md.dankert.dankertcraft.utils.UIHelper.showAlert(
+                    new Alert(Alert.AlertType.WARNING, "Сборка не установлена до конца, установите её заново")));
             return;
         }
         BooleanProperty launchingProp = launchingProps.computeIfAbsent(instanceName, k -> new SimpleBooleanProperty(false));
@@ -248,6 +200,13 @@ public class LauncherUI extends Application {
                     LogService.info("[LauncherUI] Запуск сборки " + instanceName + " — RAM: " + launchRam + ", ник: " + currentUsername);
 
                     GameLauncher launcher = new GameLauncher(workDir);
+                    java.util.concurrent.atomic.AtomicBoolean fabricIncompatibility = new java.util.concurrent.atomic.AtomicBoolean();
+                    launcher.setGameOutputListener(line -> {
+                        String lower = line.toLowerCase(java.util.Locale.ROOT);
+                        if (lower.contains("incompatible mods found") || lower.contains("requires fabric-api")) {
+                            fabricIncompatibility.set(true);
+                        }
+                    });
 
                     // ИСПРАВЛЕНИЕ: Передаем 'this' как ProgressListener
                         final Process launchedProcess = launcher.launch(instanceName, launchRam, currentUsername,
@@ -306,9 +265,11 @@ public class LauncherUI extends Application {
                     final int completedExitCode = exitCode;
                     Platform.runLater(() -> {
                         primaryStage.show();
-                        if (completedExitCode != 0) {
-                            new Alert(Alert.AlertType.WARNING, 
-                                "⚠️ Игра закрылась с кодом: " + completedExitCode + "\n\nПроверьте логи для деталей.").show();
+                        if (completedExitCode != 0 && fabricIncompatibility.get()) {
+                            showModsPage(instanceName, "Fabric", true);
+                        } else if (completedExitCode != 0) {
+                            md.dankert.dankertcraft.utils.UIHelper.showAlert(new Alert(Alert.AlertType.WARNING,
+                                "Игра закрылась с кодом: " + completedExitCode + "\n\nПроверьте логи для деталей."));
                         }
                         downloadStatusBar.hideBar();
                         LogService.info("[UI] Окно launcher показано снова");
@@ -321,7 +282,8 @@ public class LauncherUI extends Application {
                     LogService.error("[UI] Критическая ошибка запуска: " + ex.getMessage(), ex);
                     Platform.runLater(() -> {
                         primaryStage.show();
-                        new Alert(Alert.AlertType.ERROR, "❌ Ошибка запуска: " + ex.getMessage()).show();
+                        md.dankert.dankertcraft.utils.UIHelper.showAlert(
+                            new Alert(Alert.AlertType.ERROR, "Ошибка запуска: " + ex.getMessage()));
                         downloadStatusBar.hideBar();
                     });
                     // Сбрасываем состояние запущенной сборки при ошибке.
@@ -379,9 +341,48 @@ public class LauncherUI extends Application {
         }
     }
 
-    // --- ОСТАЛЬНАЯ ЛОГИКА UI (ИКОНКИ, ГРИД) БЕЗ ИЗМЕНЕНИЙ ---
+    // --- ВСТРОЕННЫЕ СТРАНИЦЫ ---
+    public javafx.stage.Window getMainWindow() {
+        return primaryStage;
+    }
 
-    private void showHomeContent() {
+    public StackPane getContentArea() {
+        return contentArea;
+    }
+
+     public void showSettingsPage() {
+        contentArea.getChildren().clear();
+        contentArea.getChildren().add(new SettingsWindow(this).createView());
+    }
+
+    public void showInstallPage() {
+        contentArea.getChildren().clear();
+        contentArea.getChildren().add(new InstallWindow(this).createView(this::showHomeContent));
+    }
+
+    public void showModsPage(String instanceName, String instanceType) {
+        showModsPage(instanceName, instanceType, false);
+    }
+
+    private void showModsPage(String instanceName, String instanceType, boolean offerMissingDependencies) {
+        contentArea.getChildren().clear();
+        ModsPage modsPage = new ModsPage(this, instanceName, instanceType);
+        contentArea.getChildren().add(modsPage.createView(showInstancePageFor(instanceName)));
+        if (offerMissingDependencies) Platform.runLater(modsPage::promptInstallMissing);
+    }
+
+    private Runnable showInstancePageFor(String instanceName) {
+        return () -> {
+            contentArea.getChildren().clear();
+            BooleanProperty running = runningProps.computeIfAbsent(instanceName, key -> new SimpleBooleanProperty(false));
+            BooleanProperty launching = launchingProps.computeIfAbsent(instanceName, key -> new SimpleBooleanProperty(false));
+            contentArea.getChildren().add(new InstanceView(instanceName, this::startLaunchThread,
+                    this::showHomeContent, running, launching, this::stopInstance,
+                    (name, type) -> showModsPage(name, type)));
+        };
+    }
+
+     private void showHomeContent() {
         contentArea.getChildren().clear();
         VBox homeLayout = new VBox(25);
         homeLayout.setPadding(new Insets(30));
@@ -529,7 +530,8 @@ public class LauncherUI extends Application {
             contentArea.getChildren().clear();
             BooleanProperty prop = runningProps.computeIfAbsent(instanceName, k -> new SimpleBooleanProperty(false));
             BooleanProperty launching = launchingProps.computeIfAbsent(instanceName, k -> new SimpleBooleanProperty(false));
-            InstanceView view = new InstanceView(instanceName, this::startLaunchThread, this::showHomeContent, prop, launching, this::stopInstance);
+                InstanceView view = new InstanceView(instanceName, this::startLaunchThread, this::showHomeContent,
+                    prop, launching, this::stopInstance, (name, type) -> showModsPage(name, type));
             contentArea.getChildren().add(view);
         });
     }

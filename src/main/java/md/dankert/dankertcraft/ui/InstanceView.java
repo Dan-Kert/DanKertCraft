@@ -48,6 +48,7 @@ public class InstanceView extends VBox {
     private final String instanceName;
     private JsonObject config;
     private final Runnable onRefreshNeeded; // Чтобы обновить UI после удаления/изменений
+    private final java.util.function.BiConsumer<String, String> openModsPage;
     private boolean exporting;
     private MenuItem exportItem;
     private ProgressIndicator exportProgress;
@@ -59,9 +60,11 @@ public class InstanceView extends VBox {
         return LanguageStrings.get(key);
     }
 
-    public InstanceView(String instanceName, Consumer<String> onLaunch, Runnable onRefreshNeeded, BooleanProperty runningProp, BooleanProperty launchingProp, Consumer<String> onStop) {
+    public InstanceView(String instanceName, Consumer<String> onLaunch, Runnable onRefreshNeeded, BooleanProperty runningProp, BooleanProperty launchingProp, Consumer<String> onStop,
+                        java.util.function.BiConsumer<String, String> openModsPage) {
         this.instanceName = instanceName;
         this.onRefreshNeeded = onRefreshNeeded;
+        this.openModsPage = openModsPage;
         loadConfig();
 
         this.setPadding(new Insets(30, 50, 50, 50));
@@ -199,23 +202,7 @@ public class InstanceView extends VBox {
                 createInfoStat(t("stat.playtime"), playtimeDisplay)
         );
 
-        // Кнопка обновления статистики
-        Button refreshBtn = new Button(IconProvider.extractText(t("button.refresh")));
-        if (IconProvider.hasIconPrefix(t("button.refresh"))) {
-            refreshBtn.setGraphic(IconProvider.getIconByName(IconProvider.extractIconName(t("button.refresh")), 14));
-        }
-        refreshBtn.setStyle("-fx-background-color: " + Themes.Colors.BG_TERTIARY + "; -fx-text-fill: white; -fx-padding: 10; -fx-background-radius: 5; -fx-cursor: hand; -fx-font-size: 14px;");
-        refreshBtn.setOnAction(e -> {
-            loadConfig();
-            onRefreshNeeded.run(); // Полная перезагрузка InstanceView
-        });
-        refreshBtn.setTooltip(new Tooltip("Обновить информацию"));
-
-        HBox infoBarWithRefresh = new HBox(10);
-        infoBarWithRefresh.setAlignment(Pos.CENTER_LEFT);
-        VBox infoBarContainer = new VBox(infoBar);
-        HBox.setHgrow(infoBarContainer, Priority.ALWAYS);
-        infoBarWithRefresh.getChildren().addAll(infoBarContainer, refreshBtn);
+        HBox.setHgrow(infoBar, Priority.ALWAYS);
 
         // --- КНОПКИ ДЕЙСТВИЙ ---
         HBox actions = new HBox(15);
@@ -264,7 +251,7 @@ public class InstanceView extends VBox {
         }
 
         // Добавляем основные блоки
-        this.getChildren().addAll(topBar, header, infoBarWithRefresh, actions);
+        this.getChildren().addAll(topBar, header, infoBar, actions);
 
         // Добавляем секцию скриншотов
         VBox screenshotsSection = createScreenshotsSection();
@@ -404,6 +391,7 @@ public class InstanceView extends VBox {
 
         Scene scene = new Scene(layout);
         stage.setScene(scene);
+        md.dankert.dankertcraft.utils.UIHelper.configureStage(stage);
         stage.showAndWait();
     }
 
@@ -459,7 +447,8 @@ public class InstanceView extends VBox {
             if (!enteredRam.equals(originalRam.trim())) {
                 String validationMessage = validateRamSetting(enteredRam);
                 if (validationMessage != null) {
-                    new Alert(Alert.AlertType.WARNING, validationMessage, ButtonType.OK).showAndWait();
+                        md.dankert.dankertcraft.utils.UIHelper.showAlertAndWait(
+                            new Alert(Alert.AlertType.WARNING, validationMessage, ButtonType.OK));
                     return;
                 }
                 updateConfigField("ram", enteredRam);
@@ -484,6 +473,7 @@ public class InstanceView extends VBox {
                 ".list-cell:filled:hover { -fx-background-color: #2c2c2c; }");
 
         stage.setScene(scene);
+        md.dankert.dankertcraft.utils.UIHelper.configureStage(stage);
         stage.show();
     }
 
@@ -576,7 +566,7 @@ public class InstanceView extends VBox {
 
     // --- АСИНХРОННОЕ ОТКРЫТИЕ ПАПКИ (БЕЗ ЗАВИСАНИЙ) ---
     private void openModsFolder() {
-        new ModWindow(instanceName, config.has("type") ? config.get("type").getAsString() : "Vanilla").show();
+        openModsPage.accept(instanceName, config.has("type") ? config.get("type").getAsString() : "Vanilla");
     }
 
     private void openFolderAsync() {
@@ -810,6 +800,7 @@ public class InstanceView extends VBox {
 
         root.getChildren().addAll(heading, messageRow, buttons);
         stage.setScene(new Scene(root));
+        md.dankert.dankertcraft.utils.UIHelper.configureStage(stage);
         stage.setTitle(success ? t("export") : t("error"));
         stage.sizeToScene();
         stage.show();
@@ -863,6 +854,7 @@ public class InstanceView extends VBox {
         root.getChildren().addAll(head, body, ok);
         Scene scene = new Scene(root, 520, 180);
         stage.setScene(scene);
+        md.dankert.dankertcraft.utils.UIHelper.configureStage(stage);
         stage.setTitle(title);
         stage.show();
     }
@@ -907,6 +899,7 @@ public class InstanceView extends VBox {
         root.getChildren().addAll(head, body, btns);
         Scene scene = new Scene(root, 480, 160);
         stage.setScene(scene);
+        md.dankert.dankertcraft.utils.UIHelper.configureStage(stage);
         stage.setTitle(title);
         stage.showAndWait();
         return result[0];

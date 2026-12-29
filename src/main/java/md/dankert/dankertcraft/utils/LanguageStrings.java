@@ -1,6 +1,7 @@
 package md.dankert.dankertcraft.utils;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import md.dankert.dankertcraft.config.ConfigManager;
@@ -12,6 +13,7 @@ import md.dankert.dankertcraft.config.ConfigManager;
 public class LanguageStrings {
     
     private static final Map<String, Map<String, String>> translations = new HashMap<>();
+    private static final Set<String> missingKeysLogged = ConcurrentHashMap.newKeySet();
     
     // StringProperty для отслеживания смены языка
     private static final StringProperty currentLanguageProperty = 
@@ -177,10 +179,10 @@ public class LanguageStrings {
         ru.put("label.downloading", "Загрузка...");
         ru.put("label.installed", "Установлено!");
         ru.put("label.error", "Ошибка");
-        ru.put("label.logs", "📋 Логирование процесса установки");
+        ru.put("label.logs", "Логирование процесса установки");
         ru.put("label.initializing", "Инициализация...");
-        ru.put("label.completed", "✅ Завершено");
-        ru.put("label.error.status", "❌ Ошибка");
+        ru.put("label.completed", "Завершено");
+        ru.put("label.error.status", "Ошибка");
         ru.put("error.name.empty", "Имя не может быть пустым");
         ru.put("error.build.exists", "Сборка уже существует!");
         ru.put("error.connection", "Ошибка подключения. Пожалуйста, проверьте интернет.");
@@ -247,6 +249,147 @@ public class LanguageStrings {
         // DownloadTask
         ru.put("label.preparation", "Подготовка...");
         ru.put("label.downloading.file", "Загрузка файла");
+        ru.put("install.progress.files", "Файлы: %d / %d");
+        ru.put("install.progress.preparing", "Подготовка загрузки");
+        ru.put("install.progress.eta", "осталось ~%s");
+        ru.put("install.progress.title", "Установка: %s");
+        ru.put("install.progress.unit.b", "Б");
+        ru.put("install.progress.unit.kb", "КБ");
+        ru.put("install.progress.unit.mb", "МБ");
+        ru.put("install.progress.unit.gb", "ГБ");
+        ru.put("install.progress.unit.bps", "Б/с");
+        ru.put("install.progress.unit.kbps", "КБ/с");
+        ru.put("install.progress.unit.mbps", "МБ/с");
+        ru.put("mods.back", "Назад");
+        ru.put("mods.heading", "Моды · %s · %s · %s");
+        ru.put("mods.title", "Моды");
+        ru.put("mods.subtitle", "%s · Minecraft %s · %s");
+        ru.put("mods.check.dependencies", "Проверить зависимости");
+        ru.put("mods.fabric.required", "Для модов нужен Fabric");
+        ru.put("mods.fabric.install", "Открыть установку Fabric");
+        ru.put("mods.error.version", "Не удалось прочитать версию игры из instance.json.");
+        ru.put("mods.installed", "Установленные");
+        ru.put("mods.installed.yes", "Установлен ✓");
+        ru.put("mods.catalog", "Каталог Modrinth");
+        ru.put("mods.search.installed", "Поиск установленных модов");
+        ru.put("mods.search.catalog", "Название или ID мода Modrinth");
+        ru.put("mods.search.or.link", "Мод, ID Modrinth или ссылка на .jar");
+        ru.put("mods.search", "Найти");
+        ru.put("mods.retry", "Повторить");
+        ru.put("link.copied", "Ссылка скопирована");
+        ru.put("mods.catalog.error", "Не удалось загрузить каталог.");
+        ru.put("mods.loading.more", "Загружаем ещё…");
+        ru.put("mods.no.compatible.results", "Нет модов для %s. Снять фильтр совместимости?");
+        ru.put("mods.remove.compatibility.filter", "Снять фильтр совместимости");
+        ru.put("mods.sort.relevance", "Релевантность");
+        ru.put("mods.sort.downloads", "Скачивания");
+        ru.put("mods.sort.followers", "Подписчики");
+        ru.put("mods.sort.updated", "Обновлённые");
+        ru.put("mods.sort.newest", "Новые");
+        ru.put("mods.category.all", "Все");
+        ru.put("mods.category.adventure", "Приключения");
+        ru.put("mods.category.decoration", "Декор");
+        ru.put("mods.category.utility", "Утилиты");
+        ru.put("mods.category.optimization", "Оптимизация");
+        ru.put("mods.category.technology", "Технологии");
+        ru.put("mods.category.library", "Библиотеки");
+        String[][] modrinthCategoriesRu = {
+            {"fabric", "Fabric"}, {"neoforge", "NeoForge"}, {"babric", "Babric"}, {"forge", "Forge"},
+            {"quilt", "Quilt"}, {"bukkit", "Bukkit"}, {"datapack", "Датапаки"}, {"equipment", "Снаряжение"},
+            {"cursed", "Проклятые"}, {"mobs", "Существа"}, {"food", "Еда"}, {"liteloader", "LiteLoader"},
+            {"folia", "Folia"}, {"minigame", "Мини-игры"}, {"transportation", "Транспорт"}, {"social", "Социальные"},
+            {"magic", "Магия"}, {"storage", "Хранилища"}, {"worldgen", "Генерация мира"}, {"game-mechanics", "Игровые механики"},
+            {"economy", "Экономика"}, {"management", "Управление"}, {"lightweight", "Лёгкие"}, {"multiplayer", "Мультиплеер"},
+            {"paper", "Paper"}, {"purpur", "Purpur"}, {"spigot", "Spigot"}, {"sponge", "Sponge"},
+            {"velocity", "Velocity"}, {"waterfall", "Waterfall"}, {"bungeecord", "BungeeCord"}, {"vanilla", "Vanilla"},
+            {"canvas", "Canvas"}, {"iris", "Iris"}, {"optifine", "OptiFine"}, {"minecraft", "Minecraft"},
+            {"modloader", "Модлоадеры"}, {"rift", "Rift"}, {"geyser", "Geyser"}, {"fabric/forge", "Fabric / Forge"},
+            {"client", "Клиент"}, {"server", "Сервер"}, {"resourcepack", "Наборы ресурсов"}, {"shader", "Шейдеры"},
+            {"ornithe", "Ornithe"}, {"legacy-fabric", "Legacy Fabric"}, {"bta-babric", "BTA Babric"}, {"nilloader", "Nilloader"},
+            {"decoration", "Декор"}, {"adventure", "Приключения"},
+            {"utility", "Утилиты"}, {"optimization", "Оптимизация"}, {"technology", "Технологии"}, {"library", "Библиотеки"}
+        };
+        for (String[] category : modrinthCategoriesRu) ru.put("mods.category." + category[0], category[1]);
+        ru.put("mods.categories", "Категории");
+        ru.put("mods.categories.count", "Категории · %d");
+        ru.put("mods.categories.reset", "Сбросить категории");
+        ru.put("mods.back.to.catalog", "К каталогу");
+        ru.put("mods.details.tab.overview", "Обзор");
+        ru.put("mods.details.tab.versions", "Версии");
+        ru.put("mods.details.tab.gallery", "Галерея");
+        ru.put("mods.details.tab.links", "Ссылки и информация");
+        ru.put("mods.gallery.title", "Галерея");
+        ru.put("mods.gallery.none", "Изображений галереи нет.");
+        ru.put("mods.versions.title", "Версии");
+        ru.put("mods.versions.none", "Совместимых версий для этой сборки нет.");
+        ru.put("mods.source.modrinth", "Modrinth");
+        ru.put("mods.source.local", "Локальный файл");
+        ru.put("mods.project.page", "Страница");
+        ru.put("mods.link.website", "Сайт");
+        ru.put("mods.image.badge", "Изображение / значок");
+        ru.put("mods.delete.card", "Удалить мод");
+        ru.put("mods.delete.card.confirm", "Удалить «%s»? От него зависят моды: %d. Их работа может нарушиться.");
+        ru.put("mods.link.prompt.catalog", "Вставьте ссылку Modrinth или .jar");
+        ru.put("mods.compatibility.unknown", "Нет совместимой версии для этой сборки");
+        ru.put("mods.compatibility.on.install", "Совместимость проверится при установке");
+        ru.put("mods.compatible", "Совместимо");
+        ru.put("mods.direct.jar", "Прямая JAR-ссылка");
+        ru.put("mods.version.after.download", "версия после загрузки");
+        ru.put("mods.will.also.install", "Будет также установлено");
+        ru.put("mods.dependencies.none", "Дополнительные зависимости не требуются");
+        ru.put("mods.description.title", "Описание");
+        ru.put("mods.links.title", "Ссылки");
+        ru.put("mods.link.sources", "Исходники");
+        ru.put("mods.license", "Лицензия");
+        ru.put("mods.support", "Клиент / сервер");
+        ru.put("mods.details.error", "Не удалось загрузить детали мода. Попробуйте открыть карточку снова.");
+        ru.put("mods.sort.name", "По имени");
+        ru.put("mods.sort.date", "По дате");
+        ru.put("mods.sort", "Сортировка");
+        ru.put("mods.open.folder", "Открыть папку");
+        ru.put("mods.add.file", "Добавить файл");
+        ru.put("mods.check.updates", "Проверить обновления");
+        ru.put("mods.remove.selected", "Удалить выбранные");
+        ru.put("mods.only.compatible", "Только совместимые с моей версией");
+        ru.put("mods.loading", "Загрузка…");
+        ru.put("mods.no.results", "Ничего не найдено");
+        ru.put("mods.search.error", "Ошибка запроса");
+        ru.put("mods.project.stats", "%s загрузок · %s подписчиков · %s");
+        ru.put("mods.install", "Установить");
+        ru.put("mods.versions.available", "версий доступно");
+        ru.put("mods.confirm.install", "Будут установлены:");
+        ru.put("mods.dependency", "зависимость");
+        ru.put("mods.optional", "Дополнительно");
+        ru.put("mods.incompatible.warning", "Несовместимые зависимости (не будут установлены):");
+        ru.put("mods.total.size", "Общий размер: %s");
+        ru.put("mods.cancel", "Отмена");
+        ru.put("mods.resolving", "Проверка зависимостей…");
+        ru.put("mods.resolve.error", "Не удалось разрешить зависимости");
+        ru.put("mods.downloading", "Загрузка: %s");
+        ru.put("mods.installing", "Установка модов");
+        ru.put("mods.disable", "Выключить");
+        ru.put("mods.enable", "Включить");
+        ru.put("mods.update", "Обновить");
+        ru.put("mods.counter", "%d модов, %d отключено, %d с обновлениями");
+        ru.put("mods.select.first", "Сначала выберите моды.");
+        ru.put("mods.remove.confirm", "Удалить выбранные моды?");
+        ru.put("mods.orphaned.dependencies", "У %d автоматических зависимостей больше нет требующих модов. Удалить их?");
+        ru.put("mods.remove.dependencies", "Удалить зависимости");
+        ru.put("mods.update.available", "Доступно обновление: %s");
+        ru.put("mods.scanning.dependencies", "Проверка fabric.mod.json зависимостей…");
+        ru.put("mods.dependencies.ok", "Отсутствующие зависимости не найдены.");
+        ru.put("mods.dependencies.not.found", "Некоторые отсутствующие зависимости не удалось сопоставить с Modrinth.");
+        ru.put("mods.jar.too.large", "Размер JAR превышает ограничение 200 МБ.");
+        ru.put("mods.jar.invalid", "Файл не является корректным Fabric-модом (нет fabric.mod.json).");
+        ru.put("mods.jar.confirm", "Добавить мод %s версии %s?");
+        ru.put("mods.curseforge.unsupported", "Пока поддерживается только Modrinth и прямые .jar");
+        ru.put("mods.link.invalid", "Неверная ссылка. Используйте Modrinth или HTTPS-ссылку на .jar.");
+        ru.put("mods.link.prompt", "Вставьте ссылку или ID");
+        ru.put("mods.add.link", "Добавить");
+        ru.put("mods.paste", "Вставить");
+        ru.put("mods.drag.jar", "Перетащите .jar сюда, чтобы добавить мод.");
+        ru.put("mods.launch.incompatible", "Fabric обнаружил несовместимые моды или отсутствующие зависимости. Проверить и установить недостающее?");
+        ru.put("mods.install.missing", "Установить недостающее");
         
         // JavaRuntimeManager
         ru.put("error.java.install.failed", "Не удалось установить Java");
@@ -305,8 +448,8 @@ public class LanguageStrings {
         ru.put("window.manage.mods", "Управление модами: ");
         
         // LogWindow
-        ru.put("window.logs", "📋 Консоль логов: ");
-        ru.put("window.download.logs", "📋 Статус загрузки и логирование");
+        ru.put("window.logs", "Консоль логов: ");
+        ru.put("window.download.logs", "Статус загрузки и логирование");
         
         // ModWindow
         ru.put("notification.success", "Успех");
@@ -328,9 +471,8 @@ public class LanguageStrings {
         
         // DownloadStatusBar
         ru.put("label.stage.initializing", "Инициализация...");
-        ru.put("label.stage.completed", "[ok] Завершено");
-        ru.put("label.stage.error", "[error] Ошибка");
-        ru.put("label.critical.error", "КРИТИЧЕСКАЯ ОШИБКА:");
+        ru.put("label.stage.completed", "Завершено");
+        ru.put("label.stage.error", "Ошибка");
         
         // NewsPanel
         ru.put("news.test", "Beta TEST");
@@ -340,7 +482,7 @@ public class LanguageStrings {
         ru.put("menu.edit_icon", "Сменить иконку");
         ru.put("menu.edit_params", "Изменить ОЗУ / Java");
         ru.put("menu.change_nickname", "Изменить никнейм");
-        ru.put("menu.export_zip", "📤 Экспорт сборки");
+        ru.put("menu.export_zip", "Экспорт сборки");
         ru.put("menu.delete_instance", "Удалить сборку");
         ru.put("label.ready", "Готово к запуску");
         ru.put("label.hours_short", "ч.");
@@ -495,24 +637,24 @@ public class LanguageStrings {
         en.put("mod.downloads", "⬇ ");
         en.put("mod.downloads.text", " downloads");
         en.put("mod.more", " more");
-        en.put("button.settings", "⚙ Settings");
-        en.put("button.export", "📤 Export");
-        en.put("button.add.icon", "➕ Add custom icon");
-        en.put("button.select.icon", "📁 Select icon");
-        en.put("button.import", "📥 Import");
-        en.put("button.logs.copy", "📋 Copy logs");
-        en.put("button.crash.open", "🔍 Open crash-report");
-        en.put("button.logs.clear", "🗑️ Clear logs");
-        en.put("button.cancel", "✕ Cancel");
+        en.put("button.settings", "Settings");
+        en.put("button.export", "Export");
+        en.put("button.add.icon", "Add custom icon");
+        en.put("button.select.icon", "Select icon");
+        en.put("button.import", "Import");
+        en.put("button.logs.copy", "Copy logs");
+        en.put("button.crash.open", "Open crash-report");
+        en.put("button.logs.clear", "Clear logs");
+        en.put("button.cancel", "Cancel");
         en.put("label.ready", "● Ready to play");
         en.put("label.status", "Game running...");
         en.put("label.nick.new", "Enter new player nickname:");
-        en.put("label.icon", "🖼️ Build icon:");
+        en.put("label.icon", "Build icon:");
         en.put("label.name", "Build name:");
         en.put("label.nickname", "Nickname:");
         en.put("label.memory", "Allocated memory (GB):");
         en.put("label.java", "Java version:");
-        en.put("label.launcher", "🎮 Installation Manager");
+        en.put("label.launcher", "Installation Manager");
         en.put("label.launch.params", "LAUNCH PARAMETERS");
         en.put("label.install.params", "RAM (GB):");
         en.put("label.java.version", "Java version:");
@@ -525,10 +667,10 @@ public class LanguageStrings {
         en.put("label.downloading", "Downloading...");
         en.put("label.installed", "Installed!");
         en.put("label.error", "Error");
-        en.put("label.logs", "📋 Installation logging");
+        en.put("label.logs", "Installation logging");
         en.put("label.initializing", "Initializing...");
-        en.put("label.completed", "✅ Completed");
-        en.put("label.error.status", "❌ Error");
+        en.put("label.completed", "Completed");
+        en.put("label.error.status", "Error");
         en.put("error.name.empty", "Name cannot be empty");
         en.put("error.build.exists", "Build already exists!");
         en.put("error.connection", "Connection error. Please check your internet.");
@@ -542,7 +684,7 @@ public class LanguageStrings {
         // InstanceView
         en.put("button.play", "PLAY");
         en.put("button.stop", "STOP");
-        en.put("button.folder", "📁 Folder");
+        en.put("button.folder", "Folder");
         en.put("button.refresh", "🔄");
         en.put("label.ram.example", "For example: 4");
         
@@ -561,17 +703,158 @@ public class LanguageStrings {
         en.put("label.screenshots", "Screenshots");
         
         // InstanceView action buttons
-        en.put("button.change.icon", "🖼️ Change icon");
-        en.put("button.change.settings", "⚙️ Change RAM/Java");
-        en.put("button.change.nickname", "✎ Change nickname");
-        en.put("button.export.build", "📤 Export build");
-        en.put("button.delete.build", "🗑️ Delete build");
-        en.put("button.mods", "🧩 Mods");
-        en.put("button.open.folder", "📁 Game folder");
+        en.put("button.change.icon", "Change icon");
+        en.put("button.change.settings", "Change RAM/Java");
+        en.put("button.change.nickname", "Change nickname");
+        en.put("button.export.build", "Export build");
+        en.put("button.delete.build", "Delete build");
+        en.put("button.mods", "Mods");
+        en.put("button.open.folder", "Game folder");
         
         // DownloadTask
         en.put("label.preparation", "Preparation...");
         en.put("label.downloading.file", "Downloading file");
+        en.put("install.progress.files", "Files: %d / %d");
+        en.put("install.progress.preparing", "Preparing download");
+        en.put("install.progress.eta", "left ~%s");
+        en.put("install.progress.title", "Installing: %s");
+        en.put("install.progress.unit.b", "B");
+        en.put("install.progress.unit.kb", "KB");
+        en.put("install.progress.unit.mb", "MB");
+        en.put("install.progress.unit.gb", "GB");
+        en.put("install.progress.unit.bps", "B/s");
+        en.put("install.progress.unit.kbps", "KB/s");
+        en.put("install.progress.unit.mbps", "MB/s");
+        en.put("mods.back", "Back");
+        en.put("mods.heading", "Mods · %s · %s · %s");
+        en.put("mods.title", "Mods");
+        en.put("mods.subtitle", "%s · Minecraft %s · %s");
+        en.put("mods.check.dependencies", "Check dependencies");
+        en.put("mods.fabric.required", "Mods require Fabric");
+        en.put("mods.fabric.install", "Open Fabric installation");
+        en.put("mods.error.version", "Could not read the game version from instance.json.");
+        en.put("mods.installed", "Installed");
+        en.put("mods.installed.yes", "Installed ✓");
+        en.put("mods.catalog", "Modrinth catalog");
+        en.put("mods.search.installed", "Search installed mods");
+        en.put("mods.search.catalog", "Modrinth mod name or ID");
+        en.put("mods.search.or.link", "Mod name, Modrinth ID, or .jar link");
+        en.put("mods.search", "Search");
+        en.put("mods.retry", "Retry");
+        en.put("link.copied", "Link copied");
+        en.put("mods.catalog.error", "Could not load catalog.");
+        en.put("mods.loading.more", "Loading more…");
+        en.put("mods.no.compatible.results", "No mods for %s. Remove compatibility filter?");
+        en.put("mods.remove.compatibility.filter", "Remove compatibility filter");
+        en.put("mods.sort.relevance", "Relevance");
+        en.put("mods.sort.downloads", "Downloads");
+        en.put("mods.sort.followers", "Followers");
+        en.put("mods.sort.updated", "Updated");
+        en.put("mods.sort.newest", "Newest");
+        en.put("mods.category.all", "All");
+        en.put("mods.category.adventure", "Adventure");
+        en.put("mods.category.decoration", "Decoration");
+        en.put("mods.category.utility", "Utility");
+        en.put("mods.category.optimization", "Optimization");
+        en.put("mods.category.technology", "Technology");
+        en.put("mods.category.library", "Libraries");
+        String[][] modrinthCategoriesEn = {
+            {"fabric", "Fabric"}, {"neoforge", "NeoForge"}, {"babric", "Babric"}, {"forge", "Forge"},
+            {"quilt", "Quilt"}, {"bukkit", "Bukkit"}, {"datapack", "Data packs"}, {"equipment", "Equipment"},
+            {"cursed", "Cursed"}, {"mobs", "Mobs"}, {"food", "Food"}, {"liteloader", "LiteLoader"},
+            {"folia", "Folia"}, {"minigame", "Minigames"}, {"transportation", "Transportation"}, {"social", "Social"},
+            {"magic", "Magic"}, {"storage", "Storage"}, {"worldgen", "World generation"}, {"game-mechanics", "Game mechanics"},
+            {"economy", "Economy"}, {"management", "Management"}, {"lightweight", "Lightweight"}, {"multiplayer", "Multiplayer"},
+            {"paper", "Paper"}, {"purpur", "Purpur"}, {"spigot", "Spigot"}, {"sponge", "Sponge"},
+            {"velocity", "Velocity"}, {"waterfall", "Waterfall"}, {"bungeecord", "BungeeCord"}, {"vanilla", "Vanilla"},
+            {"canvas", "Canvas"}, {"iris", "Iris"}, {"optifine", "OptiFine"}, {"minecraft", "Minecraft"},
+            {"modloader", "Mod loaders"}, {"rift", "Rift"}, {"geyser", "Geyser"}, {"fabric/forge", "Fabric / Forge"},
+            {"client", "Client"}, {"server", "Server"}, {"resourcepack", "Resource packs"}, {"shader", "Shaders"},
+            {"ornithe", "Ornithe"}, {"legacy-fabric", "Legacy Fabric"}, {"bta-babric", "BTA Babric"}, {"nilloader", "Nilloader"},
+            {"decoration", "Decoration"}, {"adventure", "Adventure"},
+            {"utility", "Utility"}, {"optimization", "Optimization"}, {"technology", "Technology"}, {"library", "Libraries"}
+        };
+        for (String[] category : modrinthCategoriesEn) en.put("mods.category." + category[0], category[1]);
+        en.put("mods.categories", "Categories");
+        en.put("mods.categories.count", "Categories · %d");
+        en.put("mods.categories.reset", "Reset categories");
+        en.put("mods.back.to.catalog", "Back to catalog");
+        en.put("mods.details.tab.overview", "Overview");
+        en.put("mods.details.tab.versions", "Versions");
+        en.put("mods.details.tab.gallery", "Gallery");
+        en.put("mods.details.tab.links", "Links & info");
+        en.put("mods.gallery.title", "Gallery");
+        en.put("mods.gallery.none", "No gallery images.");
+        en.put("mods.versions.title", "Versions");
+        en.put("mods.versions.none", "No compatible versions for this instance.");
+        en.put("mods.source.modrinth", "Modrinth");
+        en.put("mods.source.local", "Local file");
+        en.put("mods.project.page", "Page");
+        en.put("mods.link.website", "Website");
+        en.put("mods.image.badge", "Image / badge");
+        en.put("mods.delete.card", "Delete mod");
+        en.put("mods.delete.card.confirm", "Delete “%s”? Mods depending on it: %d. Their functionality may be affected.");
+        en.put("mods.link.prompt.catalog", "Paste a Modrinth or .jar link");
+        en.put("mods.compatibility.unknown", "No compatible version for this instance");
+        en.put("mods.compatibility.on.install", "Compatibility is checked during install");
+        en.put("mods.compatible", "Compatible");
+        en.put("mods.direct.jar", "Direct JAR link");
+        en.put("mods.version.after.download", "version after download");
+        en.put("mods.will.also.install", "Will also be installed");
+        en.put("mods.dependencies.none", "No additional dependencies required");
+        en.put("mods.description.title", "Description");
+        en.put("mods.links.title", "Links");
+        en.put("mods.link.sources", "Source");
+        en.put("mods.license", "License");
+        en.put("mods.support", "Client / server");
+        en.put("mods.details.error", "Could not load mod details. Try opening the card again.");
+        en.put("mods.sort.name", "By name");
+        en.put("mods.sort.date", "By date");
+        en.put("mods.sort", "Sort");
+        en.put("mods.open.folder", "Open folder");
+        en.put("mods.add.file", "Add file");
+        en.put("mods.check.updates", "Check updates");
+        en.put("mods.remove.selected", "Remove selected");
+        en.put("mods.only.compatible", "Only compatible with my version");
+        en.put("mods.loading", "Loading…");
+        en.put("mods.no.results", "No results found");
+        en.put("mods.search.error", "Request failed");
+        en.put("mods.project.stats", "%s downloads · %s followers · %s");
+        en.put("mods.install", "Install");
+        en.put("mods.versions.available", "versions available");
+        en.put("mods.confirm.install", "Will be installed:");
+        en.put("mods.dependency", "dependency");
+        en.put("mods.optional", "Optional");
+        en.put("mods.incompatible.warning", "Incompatible dependencies (will not be installed):");
+        en.put("mods.total.size", "Total size: %s");
+        en.put("mods.cancel", "Cancel");
+        en.put("mods.resolving", "Resolving dependencies…");
+        en.put("mods.resolve.error", "Could not resolve dependencies");
+        en.put("mods.downloading", "Downloading: %s");
+        en.put("mods.installing", "Installing mods");
+        en.put("mods.disable", "Disable");
+        en.put("mods.enable", "Enable");
+        en.put("mods.update", "Update");
+        en.put("mods.counter", "%d mods, %d disabled, %d with updates");
+        en.put("mods.select.first", "Select mods first.");
+        en.put("mods.remove.confirm", "Remove selected mods?");
+        en.put("mods.orphaned.dependencies", "%d automatic dependencies are no longer required. Remove them?");
+        en.put("mods.remove.dependencies", "Remove dependencies");
+        en.put("mods.update.available", "Update available: %s");
+        en.put("mods.scanning.dependencies", "Checking fabric.mod.json dependencies…");
+        en.put("mods.dependencies.ok", "No missing dependencies found.");
+        en.put("mods.dependencies.not.found", "Some missing dependencies could not be matched on Modrinth.");
+        en.put("mods.jar.too.large", "JAR exceeds the 200 MB size limit.");
+        en.put("mods.jar.invalid", "Not a valid Fabric mod (fabric.mod.json is missing).");
+        en.put("mods.jar.confirm", "Add mod %s version %s?");
+        en.put("mods.curseforge.unsupported", "Only Modrinth and direct .jar links are supported for now.");
+        en.put("mods.link.invalid", "Invalid link. Use Modrinth or an HTTPS .jar URL.");
+        en.put("mods.link.prompt", "Paste a link or ID");
+        en.put("mods.add.link", "Add");
+        en.put("mods.paste", "Paste");
+        en.put("mods.drag.jar", "Drop a .jar here to add a mod.");
+        en.put("mods.launch.incompatible", "Fabric reported incompatible mods or missing dependencies. Check and install missing dependencies?");
+        en.put("mods.install.missing", "Install missing dependencies");
         
         // JavaRuntimeManager
         en.put("error.java.install.failed", "Failed to install Java");
@@ -641,8 +924,8 @@ public class LanguageStrings {
         en.put("window.manage.mods", "Manage mods: ");
         
         // LogWindow
-        en.put("window.logs", "📋 Log console: ");
-        en.put("window.download.logs", "📋 Download status and logging");
+        en.put("window.logs", "Log console: ");
+        en.put("window.download.logs", "Download status and logging");
         
         // ModWindow
         en.put("notification.success", "Success");
@@ -671,30 +954,29 @@ public class LanguageStrings {
         en.put("mod.tab.modrinth", "🌐 Modrinth");
         
         // InstallWindow
-        en.put("window.install", "🎮 Installation Manager");
-        en.put("button.choose.icon", "📁 Choose icon");
-        en.put("label.build.icon", "🖼️ Build icon:");
+        en.put("window.install", "Installation Manager");
+        en.put("button.choose.icon", "Choose icon");
+        en.put("label.build.icon", "Build icon:");
         en.put("label.build.name", "Build name:");
         en.put("label.nickname", "Nickname:");
         en.put("label.ram", "RAM (GB):");
         en.put("label.java.version", "Java version:");
-        en.put("button.install", "▶️ INSTALL");
+        en.put("button.install", "INSTALL");
         
         // LogWindow
-        en.put("button.copy.logs", "📋 Copy logs");
-        en.put("button.clear.logs", "🗑️ Clear logs");
-        en.put("label.logs.hint", "ℹ️ All game launch and runtime logs are displayed here.");
+        en.put("button.copy.logs", "Copy logs");
+        en.put("button.clear.logs", "Clear logs");
+        en.put("label.logs.hint", "All game launch and runtime logs are displayed here.");
         en.put("label.logs.copied", "Logs copied to clipboard");
         
         // IconSelector
-        en.put("button.add.icon", "➕ Add custom icon");
+        en.put("button.add.icon", "Add custom icon");
         en.put("window.icon.select", "Select build icon");
         
         // DownloadStatusBar
         en.put("label.stage.initializing", "Initializing...");
-        en.put("label.stage.completed", "✅ Completed");
-        en.put("label.stage.error", "❌ Error");
-        en.put("label.critical.error", "CRITICAL ERROR:");
+        en.put("label.stage.completed", "Completed");
+        en.put("label.stage.error", "Error");
         
         // NewsPanel
         en.put("news.test", "Beta TEST");
@@ -704,7 +986,7 @@ public class LanguageStrings {
         en.put("menu.edit_icon", "Change Icon");
         en.put("menu.edit_params", "Edit RAM / Java");
         en.put("menu.change_nickname", "Change Nickname");
-        en.put("menu.export_zip", "📤 Export Build");
+        en.put("menu.export_zip", "Export Build");
         en.put("menu.delete_instance", "Delete Instance");
         en.put("label.ready", "Ready to play");
         en.put("label.hours_short", "h.");
@@ -735,8 +1017,22 @@ public class LanguageStrings {
             language = "ru";
         }
         
-        Map<String, String> lang = translations.getOrDefault(language, translations.get("ru"));
-        return lang.getOrDefault(key, key);
+        Map<String, String> lang = translations.getOrDefault(language, translations.get("en"));
+        String translated = lang.get(key);
+        if (translated != null) return translated;
+        translated = translations.get("en").get(key);
+        if (translated != null) return translated;
+        if (missingKeysLogged.add(key)) LogService.warn("Missing translation key: " + key);
+        return key;
+    }
+
+    /** Returns translation keys missing from the requested language. */
+    public static Set<String> getMissingKeys(Collection<String> keys, String language) {
+        Map<String, String> lang = translations.get(language);
+        if (lang == null) return new TreeSet<>(keys);
+        Set<String> missing = new TreeSet<>();
+        for (String key : keys) if (!lang.containsKey(key)) missing.add(key);
+        return missing;
     }
     
     /**

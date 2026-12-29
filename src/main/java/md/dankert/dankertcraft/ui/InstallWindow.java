@@ -1,23 +1,22 @@
 package md.dankert.dankertcraft.ui;
 
 import javafx.application.Platform;
-import javafx.beans.binding.Bindings;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
+import javafx.scene.Parent;
 import javafx.scene.control.*;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.*;
-import javafx.stage.Modality;
-import javafx.stage.Stage;
+import javafx.stage.Window;
 import md.dankert.dankertcraft.core.FabricManager;
 import md.dankert.dankertcraft.core.MinecraftInstaller;
 import md.dankert.dankertcraft.core.VersionData;
 import md.dankert.dankertcraft.utils.LogService;
 import md.dankert.dankertcraft.utils.SystemContext;
 import md.dankert.dankertcraft.utils.LanguageStrings;
+import md.dankert.dankertcraft.utils.IconProvider;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 
@@ -26,6 +25,10 @@ import java.io.FileInputStream;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -34,8 +37,8 @@ public class InstallWindow {
     private final String workDir = SystemContext.getWorkingDirectory();
     private final LauncherUI launcherUI;
 
-    private List<String> allVersions = new ArrayList<>();
-    private final ListView<String> versionList = new ListView<>();
+    private List<md.dankert.dankertcraft.cache.CacheManager.VersionEntry> allVersions = new ArrayList<>();
+    private final ListView<md.dankert.dankertcraft.cache.CacheManager.VersionEntry> versionList = new ListView<>();
     private final ComboBox<String> javaVerBox = new ComboBox<>();
     private String currentCategory = "Vanilla";
 
@@ -57,19 +60,11 @@ public class InstallWindow {
         this.nicknameField.setText(md.dankert.dankertcraft.config.ConfigManager.getInstance().getUsername());
     }
 
-    public void show() {
-        Stage stage = new Stage();
-        stage.initModality(Modality.APPLICATION_MODAL);
-        stage.setTitle(LanguageStrings.get("install"));
-        md.dankert.dankertcraft.utils.UIHelper.setAppIcon(stage);
-
-        stage.setMinWidth(620);
-        stage.setMinHeight(650);
-        stage.setResizable(false);
-
-        VBox root = new VBox(15);
-        root.setPadding(new Insets(25));
-        root.setStyle("-fx-background-color: " + Themes.Colors.BG_PRIMARY + ";");
+    public Parent createView(Runnable onClose) {
+         VBox root = new VBox(15);
+         root.setPadding(new Insets(30));
+         root.setMaxWidth(1100);
+         root.setStyle("-fx-background-color: " + Themes.Colors.BG_PRIMARY + ";");
 
         // --- ШАПКА ---
         HBox header = new HBox();
@@ -78,9 +73,6 @@ public class InstallWindow {
         Label title = new Label();
         title.textProperty().bind(LanguageStrings.textProperty("label.launcher"));
         title.setStyle("-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: " + Themes.Colors.ACCENT_COLOR + ";");
-
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
 
         Button importBtn = new Button();
         // Убрал setGraphic, чтобы смайлик не дублировался с тем, что в LanguageStrings
@@ -91,14 +83,17 @@ public class InstallWindow {
         importProgress.setMaxSize(20, 20);
         importProgress.setVisible(false);
         importProgress.setManaged(false);
-        importBtn.setOnAction(e -> importBuildFile(stage, importBtn, importProgress));
+        importBtn.setOnAction(e -> importBuildFile(importBtn, importProgress));
 
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
         header.getChildren().addAll(title, spacer, importBtn, importProgress);
 
         // --- ПАНЕЛЬ НАСТРОЕК ---
-        HBox topSection = new HBox(30);
-        topSection.setAlignment(Pos.CENTER_LEFT);
-        topSection.setStyle("-fx-background-color: " + Themes.Colors.BG_SECONDARY + "; -fx-padding: 20; -fx-background-radius: 12; -fx-border-color: " + Themes.Colors.BORDER_COLOR + "; -fx-border-radius: 12;");
+        VBox leftCard = new VBox(12);
+        leftCard.setPrefWidth(320);
+        leftCard.setMinWidth(320);
+        leftCard.setStyle("-fx-background-color: " + Themes.Colors.BG_SECONDARY + "; -fx-padding: 20; -fx-background-radius: 12; -fx-border-color: " + Themes.Colors.BORDER_COLOR + "; -fx-border-radius: 12;");
 
         VBox iconBlock = new VBox(12);
         iconBlock.setAlignment(Pos.CENTER);
@@ -108,7 +103,7 @@ public class InstallWindow {
 
         Button changeIconBtn = new Button();
         changeIconBtn.textProperty().bind(LanguageStrings.textProperty("button.select.icon"));
-        changeIconBtn.setGraphic(new Label("🖼"));
+        changeIconBtn.setGraphic(IconProvider.getIcon(IconProvider.IMAGE, 18));
         changeIconBtn.setStyle("-fx-background-color: " + Themes.Colors.BG_TERTIARY + "; -fx-text-fill: white; -fx-cursor: hand; -fx-padding: 5 12; -fx-font-size: 12px; -fx-background-radius: 5;");
         changeIconBtn.setOnAction(e -> new IconSelector(newIcon -> {
             selectedIconFile = newIcon;
@@ -117,29 +112,35 @@ public class InstallWindow {
 
         iconBlock.getChildren().addAll(iconPreview, changeIconBtn);
 
-        GridPane settingsGrid = new GridPane();
-        settingsGrid.setHgap(25);
-        settingsGrid.setVgap(8);
-        HBox.setHgrow(settingsGrid, Priority.ALWAYS);
-
         javaVerBox.getItems().setAll("Auto", "System", "Java 8", "Java 17", "Java 21", "Java 25");
         javaVerBox.setValue("Auto");
         javaVerBox.setMaxWidth(Double.MAX_VALUE);
 
-        // 1. Убираем зеленый цвет фона при выборе в ComboBox (ставим нейтральный серый)
-        javaVerBox.setStyle("-fx-selection-bar: " + Themes.Colors.BORDER_COLOR + "; " +
-                "-fx-selection-bar-non-focused: " + Themes.Colors.BG_TERTIARY + ";");
+        VBox fields = new VBox(8,
+                new Label(t("label.build.name")), nameField,
+                new Label(t("label.nickname")), nicknameField,
+                new Label(t("label.ram")), ramField,
+                new Label(t("label.java.version")), javaVerBox);
+        nameField.setMaxWidth(Double.MAX_VALUE);
+        nicknameField.setMaxWidth(Double.MAX_VALUE);
+        ramField.setMaxWidth(Double.MAX_VALUE);
 
-        settingsGrid.add(new Label(t("label.build.name")), 0, 0); settingsGrid.add(nameField, 0, 1);
-        settingsGrid.add(new Label(t("label.nickname")), 1, 0); settingsGrid.add(nicknameField, 1, 1);
-        settingsGrid.add(new Label(t("label.ram")), 0, 2);  settingsGrid.add(ramField, 0, 3);
-        settingsGrid.add(new Label(t("label.java.version")), 1, 2); settingsGrid.add(javaVerBox, 1, 3);
+        errorLabel.setStyle("-fx-text-fill: " + Themes.Colors.ERROR_COLOR + "; -fx-font-size: 12px;");
+        errorLabel.setWrapText(true);
 
-        topSection.getChildren().addAll(iconBlock, settingsGrid);
+        installBtn.textProperty().bind(LanguageStrings.textProperty("button.install"));
+        installBtn.setGraphic(IconProvider.getIcon(IconProvider.ROCKET, 18));
+        installBtn.setMaxWidth(Double.MAX_VALUE);
+        installBtn.setMinHeight(45);
+        installBtn.setAlignment(Pos.CENTER);
+        installBtn.setStyle("-fx-background-color: " + Themes.Colors.BUTTON_PRIMARY + "; -fx-text-fill: white; -fx-font-weight: bold; -fx-background-radius: 10; -fx-cursor: hand; -fx-font-size: 15px;");
+
+        leftCard.getChildren().addAll(iconBlock, fields, errorLabel, installBtn);
 
         // --- КАТЕГОРИИ ---
         HBox categoryBox = new HBox(8);
         categoryBox.setAlignment(Pos.CENTER);
+        categoryBox.setMaxWidth(Double.MAX_VALUE);
         ToggleGroup group = new ToggleGroup();
         categoryBox.getChildren().addAll(
                 createCategoryBtn("Vanilla", group, true),
@@ -152,39 +153,75 @@ public class InstallWindow {
         TextField searchField = new TextField();
         searchField.promptTextProperty().bind(LanguageStrings.textProperty("label.searching"));
 
-        versionList.setPrefHeight(180);
+        versionList.setPrefHeight(360);
+        VBox.setVgrow(versionList, Priority.ALWAYS);
+        versionList.setCellFactory(list -> new ListCell<>() {
+            private final Label idLabel = new Label();
+            private final Region spacer = new Region();
+            private final Label dateLabel = new Label();
+            private final HBox row = new HBox(10, idLabel, spacer, dateLabel);
 
-        // 3. Делаем так, чтобы выбранная версия ВСЕГДА была зеленой (даже при наведении)
-        versionList.setStyle(
-                ".list-cell:filled:selected { -fx-background-color: " + Themes.Colors.BUTTON_PRIMARY + " !important; -fx-text-fill: white; }" +
-                        ".list-cell:filled:selected:hover { -fx-background-color: " + Themes.Colors.BUTTON_PRIMARY + " !important; }"
-        );
+            {
+                row.setAlignment(Pos.CENTER_LEFT);
+                HBox.setHgrow(spacer, Priority.ALWAYS);
+                dateLabel.setStyle("-fx-text-fill: " + Themes.Colors.TEXT_SECONDARY + ";");
+            }
 
+            @Override
+            protected void updateItem(md.dankert.dankertcraft.cache.CacheManager.VersionEntry entry, boolean empty) {
+                super.updateItem(entry, empty);
+                if (empty || entry == null) {
+                    setText(null);
+                    setGraphic(null);
+                    return;
+                }
+                idLabel.setText(entry.id);
+                dateLabel.setText(formatReleaseDate(entry.releaseTime));
+                setText(null);
+                setGraphic(row);
+            }
+        });
+        VBox.setVgrow(versionBox, Priority.ALWAYS);
         versionBox.getChildren().addAll(searchField, versionList);
 
-        // --- ФУТЕР ---
-        VBox footerContent = new VBox(10);
-        footerContent.setAlignment(Pos.CENTER);
+        VBox rightColumn = new VBox(12, categoryBox, versionBox);
+        rightColumn.setMaxHeight(Double.MAX_VALUE);
+        VBox.setVgrow(rightColumn, Priority.ALWAYS);
+        HBox columns = new HBox(20, leftCard, rightColumn);
+        HBox.setHgrow(rightColumn, Priority.ALWAYS);
+        root.getChildren().addAll(header, columns);
+        VBox.setVgrow(columns, Priority.ALWAYS);
+        VBox stacked = new VBox(20);
+        stacked.setFillWidth(true);
+        VBox.setVgrow(versionBox, Priority.ALWAYS);
 
-        errorLabel.setStyle("-fx-text-fill: " + Themes.Colors.ERROR_COLOR + "; -fx-font-size: 12px;");
-
-        installBtn.textProperty().bind(LanguageStrings.textProperty("button.install"));
-        installBtn.setGraphic(new Label("🚀"));
-        installBtn.setMinWidth(280);
-        installBtn.setPrefHeight(45);
-        installBtn.setAlignment(Pos.CENTER);
-        installBtn.setStyle("-fx-background-color: " + Themes.Colors.BUTTON_PRIMARY + "; -fx-text-fill: white; -fx-font-weight: bold; -fx-background-radius: 10; -fx-cursor: hand; -fx-font-size: 15px;");
-
-        footerContent.getChildren().addAll(errorLabel, installBtn);
-
-        root.getChildren().addAll(header, topSection, categoryBox, versionBox, footerContent);
+        java.util.function.Consumer<Double> applyLayout = width -> {
+            if (width < 900 && root.getChildren().get(1) != stacked) {
+                columns.getChildren().clear();
+                stacked.getChildren().setAll(leftCard, rightColumn);
+                leftCard.setPrefWidth(-1);
+                leftCard.setMinWidth(0);
+                root.getChildren().set(1, stacked);
+                VBox.setVgrow(stacked, Priority.ALWAYS);
+            } else if (width >= 900 && root.getChildren().get(1) != columns) {
+                stacked.getChildren().clear();
+                columns.getChildren().setAll(leftCard, rightColumn);
+                leftCard.setPrefWidth(320);
+                leftCard.setMinWidth(320);
+                root.getChildren().set(1, columns);
+                VBox.setVgrow(columns, Priority.ALWAYS);
+            }
+        };
+        launcherUI.getContentArea().widthProperty().addListener((obs, old, value) -> applyLayout.accept(value.doubleValue()));
+        applyLayout.accept(launcherUI.getContentArea().getWidth());
 
         // --- ЛОГИКА ---
         Runnable validate = () -> {
             String name = nameField.getText().trim();
             String nick = nicknameField.getText().trim();
             String ram = ramField.getText().trim();
-            String selectedVer = versionList.getSelectionModel().getSelectedItem();
+            md.dankert.dankertcraft.cache.CacheManager.VersionEntry selectedEntry = versionList.getSelectionModel().getSelectedItem();
+            String selectedVer = selectedEntry == null ? null : selectedEntry.id;
 
             String folder = currentCategory.equals("Fabric") ? name + "-fabric" : name;
             File instanceDir = new File(workDir, "instances/" + folder);
@@ -224,7 +261,7 @@ public class InstallWindow {
 
         new Thread(() -> {
             try {
-                allVersions = md.dankert.dankertcraft.core.MinecraftInstaller.getInstance(workDir).getAllVersionIds();
+                allVersions = md.dankert.dankertcraft.core.MinecraftInstaller.getInstance(workDir).getAllVersionEntries();
                 Platform.runLater(() -> {
                     updateVersionList("");
                     validate.run();
@@ -235,44 +272,67 @@ public class InstallWindow {
         }, "VersionLoader-Thread").start();
 
         installBtn.setOnAction(e -> {
-            String ver = versionList.getSelectionModel().getSelectedItem();
+            md.dankert.dankertcraft.cache.CacheManager.VersionEntry selectedEntry = versionList.getSelectionModel().getSelectedItem();
+            String ver = selectedEntry == null ? null : selectedEntry.id;
             if (ver != null) {
                 startInstallation(ver, nameField.getText().trim(), nicknameField.getText().trim(), ramField.getText().trim(), javaVerBox.getValue());
-                stage.close();
-            }
-        });
-
-        Scene scene = new Scene(root);
-        Themes.applyTheme(scene);
-        stage.setScene(scene);
-        stage.show();
+                onClose.run();
+             }
+         });
+        StackPane formCenter = new StackPane(root);
+        formCenter.setAlignment(Pos.TOP_CENTER);
+        ScrollPane scrollPane = new ScrollPane(formCenter);
+        scrollPane.setFitToWidth(true);
+        scrollPane.setFitToHeight(true);
+        scrollPane.setStyle("-fx-background-color: transparent;");
+        return scrollPane;
     }
 
     private ToggleButton createCategoryBtn(String text, ToggleGroup group, boolean sel) {
         ToggleButton btn = new ToggleButton(text);
         btn.setToggleGroup(group);
         btn.setSelected(sel);
-        btn.setMinWidth(120);
+        btn.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(btn, Priority.ALWAYS);
         btn.setAlignment(Pos.CENTER);
-        btn.setStyle("-fx-cursor: hand; -fx-padding: 8 15; -fx-font-weight: bold;");
+        btn.getStyleClass().add("category-tab");
         return btn;
     }
 
     private void updateVersionList(String query) {
         if (allVersions == null) return;
         FabricManager fm = new FabricManager(workDir);
-        List<String> filtered = allVersions.stream().filter(v -> {
-            boolean matchesQuery = v.toLowerCase().contains(query.toLowerCase());
-            boolean isRelease = v.matches("\\d+\\.\\d+(\\.\\d+)?");
+        List<md.dankert.dankertcraft.cache.CacheManager.VersionEntry> filtered = allVersions.stream().filter(entry -> {
+            String id = entry.id == null ? "" : entry.id;
+            boolean matchesQuery = id.toLowerCase().contains(query.toLowerCase());
+            boolean isRelease = id.matches("\\d+\\.\\d+(\\.\\d+)?");
 
             return switch (currentCategory) {
                 case "Vanilla" -> matchesQuery && isRelease;
-                case "Fabric" -> matchesQuery && isRelease && fm.isSupported(v);
-                case "Alpha/Beta" -> matchesQuery && (v.startsWith("a") || v.startsWith("b") || v.contains("infdev"));
+                case "Fabric" -> matchesQuery && isRelease && fm.isSupported(id);
+                case "Alpha/Beta" -> matchesQuery && (id.startsWith("a") || id.startsWith("b") || id.contains("infdev"));
                 default -> matchesQuery;
             };
         }).collect(Collectors.toList());
         Platform.runLater(() -> versionList.getItems().setAll(filtered));
+    }
+
+    private static String formatReleaseDate(String releaseTime) {
+        if (releaseTime == null || releaseTime.isBlank()) return "";
+        try {
+            return DateTimeFormatter.ofPattern("dd.MM.yyyy").format(Instant.parse(releaseTime)
+                    .atZone(java.time.ZoneId.systemDefault()).toLocalDate());
+        } catch (Exception ignored) {
+            try {
+                return DateTimeFormatter.ofPattern("dd.MM.yyyy").format(OffsetDateTime.parse(releaseTime).toLocalDate());
+            } catch (Exception ignoredAgain) {
+                try {
+                    return DateTimeFormatter.ofPattern("dd.MM.yyyy").format(LocalDate.parse(releaseTime));
+                } catch (Exception ignoredLast) {
+                    return "";
+                }
+            }
+        }
     }
 
     private void startInstallation(String ver, String name, String nick, String ram, String java) {
@@ -418,7 +478,8 @@ public class InstallWindow {
         }
     }
 
-    private void importBuildFile(Stage parent, Button importButton, ProgressIndicator importProgress) {
+    private void importBuildFile(Button importButton, ProgressIndicator importProgress) {
+        Window parent = launcherUI.getMainWindow();
         javafx.stage.FileChooser fc = new javafx.stage.FileChooser();
         fc.getExtensionFilters().add(new javafx.stage.FileChooser.ExtensionFilter("DanKertCraft Builds", "*.dankertcraft"));
         File f = fc.showOpenDialog(parent);
@@ -444,7 +505,7 @@ public class InstallWindow {
             result.initOwner(parent);
             result.setHeaderText(null);
             result.setContentText(imported ? t("notification.imported") : "Не удалось импортировать сборку. Архив повреждён или содержит недопустимые пути.");
-            result.show();
+            md.dankert.dankertcraft.utils.UIHelper.showAlert(result);
         });
         task.setOnFailed(event -> {
             importButton.setDisable(false);
@@ -454,7 +515,7 @@ public class InstallWindow {
             Alert result = new Alert(Alert.AlertType.ERROR, "Не удалось импортировать сборку.");
             result.initOwner(parent);
             result.setHeaderText(null);
-            result.show();
+            md.dankert.dankertcraft.utils.UIHelper.showAlert(result);
         });
         Thread importThread = new Thread(task, "BuildImport-" + f.getName());
         importThread.setDaemon(true);
