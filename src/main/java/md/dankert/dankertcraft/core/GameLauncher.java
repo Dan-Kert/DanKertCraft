@@ -18,10 +18,21 @@ import java.util.UUID;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.function.Consumer;
 
 public class GameLauncher {
     private final String workDir;
     private final Gson gson = new Gson();
+    private volatile Consumer<String> gameOutputListener = line -> { };
+    private final StringBuilder incompatibilityDetails = new StringBuilder();
+
+    public void setGameOutputListener(Consumer<String> listener) {
+        gameOutputListener = listener == null ? line -> { } : listener;
+    }
+
+    public String getFabricIncompatibilityDetails() {
+        synchronized (incompatibilityDetails) { return incompatibilityDetails.toString(); }
+    }
 
     private int detectJavaMajorVersion(String javaExec) {
         Process process = null;
@@ -790,6 +801,13 @@ public class GameLauncher {
                     String line;
                     while ((line = reader.readLine()) != null && !Thread.currentThread().isInterrupted()) {
                         LogService.info("[GAME] " + line);
+                        gameOutputListener.accept(line);
+                        synchronized (incompatibilityDetails) {
+                            if (line.toLowerCase(java.util.Locale.ROOT).contains("incompatible mods found")
+                                    || line.toLowerCase(java.util.Locale.ROOT).contains("requires fabric-api")) {
+                                if (incompatibilityDetails.length() < 4000) incompatibilityDetails.append(line).append('\n');
+                            }
+                        }
                     }
                 } catch (Exception e) {
                     if (!Thread.currentThread().isInterrupted()) {
