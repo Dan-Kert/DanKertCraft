@@ -65,7 +65,6 @@ All versions and release notes are on the [Releases page](https://github.com/Dan
 
 ## 📄 License
 
-This project is licensed under the [DanKert non-commercial license](LICENSE). Use and redistribution are subject to its attribution and prior-permission requirements.
+This project is licensed under the [GNU General Public License v2.0](LICENSE).
 
 The UI icon set is based on [Lucide](https://lucide.dev/) and is licensed under the ISC License.
-
