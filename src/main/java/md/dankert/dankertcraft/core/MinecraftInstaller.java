@@ -28,12 +28,16 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import java.util.stream.Collectors;
 
 /**
  * MinecraftInstaller — точка входа для загрузки и подготовки Minecraft.
  * Поддерживает загрузку JSON-манифестов, JAR-файлов, библиотек и ассетов.
  */
 public class MinecraftInstaller {
+    private volatile List<CacheManager.VersionEntry> cachedVersionEntries = Collections.emptyList();
+    private volatile long versionEntriesLoadedAt;
+    private static final long VERSION_ENTRIES_SESSION_TTL_MS = 30 * 60 * 1000L;
     public enum InstallType { VANILLA, FABRIC }
 
     private static MinecraftInstaller instance; // Singleton
@@ -127,13 +131,23 @@ public class MinecraftInstaller {
     // --- MANIFEST & VERSION MANAGEMENT ---
 
     public List<String> getAllVersionIds() throws IOException {
+        return getAllVersionEntries().stream().map(entry -> entry.id).collect(Collectors.toList());
+    }
+
+    public synchronized List<CacheManager.VersionEntry> getAllVersionEntries() throws IOException {
+        long now = System.currentTimeMillis();
+        if (!cachedVersionEntries.isEmpty() && now - versionEntriesLoadedAt < VERSION_ENTRIES_SESSION_TTL_MS) {
+            return new ArrayList<>(cachedVersionEntries);
+        }
         ConfigManager configMgr = ConfigManager.getInstance();
         CacheManager cacheMgr = CacheManager.getInstance();
         
         if (configMgr.isCacheVersions()) {
-            List<String> cached = cacheMgr.getVersionsFromCache();
+            List<CacheManager.VersionEntry> cached = cacheMgr.getVersionEntriesFromCache();
             if (cached != null && !cached.isEmpty()) {
-                return cached;
+                cachedVersionEntries = List.copyOf(cached);
+                versionEntriesLoadedAt = now;
+                return new ArrayList<>(cachedVersionEntries);
             }
         }
         
@@ -141,15 +155,15 @@ public class MinecraftInstaller {
             String manifestJson = NetworkService.downloadToString(MANIFEST_URL);
             VersionData.Manifest manifest = gson.fromJson(manifestJson, VersionData.Manifest.class);
 
-            List<String> ids = new ArrayList<>();
+            List<CacheManager.VersionEntry> entries = new ArrayList<>();
             if (manifest != null && manifest.versions != null) {
                 for (VersionData.Manifest.Version v : manifest.versions) {
-                    ids.add(v.id);
+                    entries.add(new CacheManager.VersionEntry(v.id, v.type, v.releaseTime));
                 }
             }
             
-            if (configMgr.isCacheVersions() && !ids.isEmpty()) {
-                boolean saved = cacheMgr.saveVersionsToCache(ids);
+            if (configMgr.isCacheVersions() && !entries.isEmpty()) {
+                boolean saved = cacheMgr.saveVersionsToCache(entries);
                 if (saved) {
                     LogService.info("[MinecraftInstaller] ✅ Версии кэшированы успешно");
                 } else {
@@ -157,12 +171,16 @@ public class MinecraftInstaller {
                 }
             }
             
-            return ids;
+            cachedVersionEntries = List.copyOf(entries);
+            versionEntriesLoadedAt = System.currentTimeMillis();
+            return new ArrayList<>(cachedVersionEntries);
         } catch (Exception e) {
             LogService.error("[MinecraftInstaller] Ошибка при загрузке версий, пытаемся использовать кэш", e);
-            List<String> cached = CacheManager.getInstance().getVersionsFromCache();
+            List<CacheManager.VersionEntry> cached = cacheMgr.getStaleVersionEntriesFallback();
             if (!cached.isEmpty()) {
-                return cached;
+                cachedVersionEntries = List.copyOf(cached);
+                versionEntriesLoadedAt = System.currentTimeMillis();
+                return new ArrayList<>(cachedVersionEntries);
             }
             throw new IOException(LanguageStrings.get("error.download.versions"), e);
         }
@@ -216,7 +234,7 @@ public class MinecraftInstaller {
 
         // Установка Java с учётом выбора пользователя, после загрузки JSON версии
         try {
-            setupJavaRuntime(version, javaVersion, listener);
+            setupJavaRuntime(version, javaVersion, listener, operation);
         } catch (IOException error) {
             if (operation.isCancelled()) throw new java.util.concurrent.CancellationException("Установка отменена");
             throw error;
@@ -269,6 +287,14 @@ public class MinecraftInstaller {
         LogService.info("[MinecraftInstaller] 📁 Директория версии: " + versionDir);
 
         VersionData data = loadValidatedVersionJson(selected, version, jsonPath, context);
+
+        long expectedBytes = 0;
+        if (data.downloads != null && data.downloads.client != null) {
+            File jar = new File(jarPath);
+            if (needsUpdate(jar, data.downloads.client.sha1)) expectedBytes += Math.max(0, data.downloads.client.size);
+        }
+        expectedBytes += estimateMissingLibraryBytes(data);
+        context.setExpectedBytes(context.getTotalBytesDownloaded() + expectedBytes);
 
         // Скачиваем JAR клиента
         if (data.downloads != null && data.downloads.client != null) {
@@ -374,6 +400,7 @@ public class MinecraftInstaller {
             if (!isLibraryAllowed(lib)) continue;
             totalFiles++;
         }
+        reportProgress(context, LanguageStrings.get("progress.downloading.libs"), 0, totalFiles);
 
         final int[] currentFile = {0};
         final int[] completedFiles = {0};
@@ -452,6 +479,27 @@ public class MinecraftInstaller {
                 }
         }
     }
+
+    private long estimateMissingLibraryBytes(VersionData data) {
+        if (data.libraries == null) return 0;
+        Set<String> countedPaths = new HashSet<>();
+        long total = 0;
+        for (VersionData.Library library : data.libraries) {
+            if (!isLibraryAllowed(library)) continue;
+            List<VersionData.Artifact> artifacts = new ArrayList<>();
+            if (library.downloads != null && library.downloads.artifact != null) {
+                artifacts.add(library.downloads.artifact);
+            }
+            VersionData.Artifact nativeArtifact = selectNativeArtifact(library, osFamily);
+            if (nativeArtifact != null) artifacts.add(nativeArtifact);
+            for (VersionData.Artifact artifact : artifacts) {
+                if (artifact.path == null || !countedPaths.add(artifact.path)) continue;
+                File file = new File(workDir + File.separator + "libraries" + File.separator + artifact.path);
+                if (needsUpdate(file, artifact.sha1)) total += Math.max(0, artifact.size);
+            }
+        }
+        return total;
+    }
     
     private void downloadArtifact(VersionData.Artifact artifact, InstallContext context) throws IOException {
         String path = artifact.path;
@@ -512,6 +560,7 @@ public class MinecraftInstaller {
         File indexFile = new File(path);
 
         if (needsUpdate(indexFile, index.sha1)) {
+            context.addExpectedBytes(Math.max(0, index.size));
             File indexParent = indexFile.getParentFile();
             if (indexParent != null) indexParent.mkdirs();
             NetworkService.downloadFile(index.url, path, index.sha1, null, context);
@@ -525,12 +574,24 @@ public class MinecraftInstaller {
         if (!rootJson.has("objects")) return;
         JsonObject objects = rootJson.getAsJsonObject("objects");
 
+        long expectedAssetBytes = 0;
+        for (Map.Entry<String, JsonElement> entry : objects.entrySet()) {
+            JsonObject object = entry.getValue().getAsJsonObject();
+            long size = object.has("size") ? object.get("size").getAsLong() : 0;
+            String hash = object.get("hash").getAsString();
+            File file = new File(workDir, "assets" + File.separator + "objects" + File.separator
+                + hash.substring(0, 2) + File.separator + hash);
+            if (!file.isFile() || size > 0 && file.length() != size) expectedAssetBytes += Math.max(0, size);
+        }
+        context.addExpectedBytes(expectedAssetBytes);
+
         boolean isVirtual = rootJson.has("virtual") && rootJson.get("virtual").getAsBoolean();
         boolean mapToResources = rootJson.has("map_to_resources") && rootJson.get("map_to_resources").getAsBoolean();
         boolean isLegacy = isVirtual || mapToResources;
 
         ExecutorService executor = Executors.newFixedThreadPool(15);
         int totalAssets = objects.size();
+        reportProgress(context, LanguageStrings.get("progress.syncing.assets"), 0, totalAssets);
         final int[] currentAsset = {0};
         final int[] completedAssets = {0};
         AtomicInteger errors = context.getErrors();
@@ -638,12 +699,16 @@ public class MinecraftInstaller {
     // --- JAVA RUNTIME MANAGEMENT ---
 
     public String setupJavaRuntime(String mcVersion, ProgressListener listener) throws IOException {
+        return setupJavaRuntime(mcVersion, listener, null);
+    }
+
+    private String setupJavaRuntime(String mcVersion, ProgressListener listener, InstallContext context) throws IOException {
         int requiredVer = getRequiredJavaVersion(mcVersion);
         LogService.info("[MinecraftInstaller] 🔍 Требуется Java " + requiredVer + " для Minecraft " + mcVersion);
 
         try {
             JavaService javaService = new JavaService(workDir);
-            return javaService.installJavaRuntime(requiredVer);
+            return javaService.installJavaRuntime(requiredVer, listener, context);
         } catch (Exception e) {
             LogService.error("[MinecraftInstaller] ❌ Ошибка при установке Java: " + e.getMessage(), e);
             throw new IOException("Не удалось установить Java " + requiredVer + ": " + e.getMessage(), e);
@@ -651,8 +716,13 @@ public class MinecraftInstaller {
     }
 
     public String setupJavaRuntime(String mcVersion, String javaVersion, ProgressListener listener) throws IOException {
+        return setupJavaRuntime(mcVersion, javaVersion, listener, null);
+    }
+
+    public String setupJavaRuntime(String mcVersion, String javaVersion, ProgressListener listener,
+                                   InstallContext context) throws IOException {
         if (javaVersion == null || javaVersion.isEmpty() || javaVersion.equalsIgnoreCase("Auto")) {
-            return setupJavaRuntime(mcVersion, listener);
+            return setupJavaRuntime(mcVersion, listener, context);
         }
 
         if (javaVersion.equalsIgnoreCase("System")) {
@@ -663,12 +733,12 @@ public class MinecraftInstaller {
         try {
             String digits = javaVersion.replaceAll("[^0-9]", "");
             if (digits.isEmpty()) {
-                return setupJavaRuntime(mcVersion, listener);
+                return setupJavaRuntime(mcVersion, listener, context);
             }
             int version = Integer.parseInt(digits);
             LogService.info("[MinecraftInstaller] 🔍 Установка явно указанной Java " + version);
             JavaService javaService = new JavaService(workDir);
-            return javaService.installJavaRuntime(version);
+            return javaService.installJavaRuntime(version, listener, context);
         } catch (NumberFormatException nfe) {
             throw new IOException("Неверный формат выбранной Java: '" + javaVersion + "'", nfe);
         } catch (Exception e) {
@@ -877,10 +947,7 @@ public class MinecraftInstaller {
     // --- HELPER METHODS ---
 
     private void reportProgress(InstallContext context, String stage, int current, int total) {
-        ProgressListener operationListener = context.getListener();
-        if (operationListener != null) {
-            operationListener.onProgress(stage, current, total, context.getTotalBytesDownloaded());
-        }
+        context.publishProgress(stage, current, total);
     }
 
     private void waitForFinish(ExecutorService executor, String label, InstallContext context) {

@@ -28,6 +28,7 @@ public class VersionData {
         public String id;
         public String url;
         public String sha1;
+        public long size;
     }
 
     public static class Downloads {
@@ -95,6 +96,7 @@ public class VersionData {
         public static class Version {
             public String id;
             public String type;
+            public String releaseTime;
             public String url;
             public String sha1;
         }

@@ -2,6 +2,9 @@ package md.dankert.dankertcraft.cache;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
 import md.dankert.dankertcraft.utils.LogService;
 import md.dankert.dankertcraft.utils.SystemContext;
 import java.io.File;
@@ -11,13 +14,28 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class CacheManager {
+    public static class VersionEntry {
+        public String id;
+        public String type;
+        public String releaseTime;
+
+        public VersionEntry() {}
+        public VersionEntry(String id, String type, String releaseTime) {
+            this.id = id;
+            this.type = type;
+            this.releaseTime = releaseTime;
+        }
+    }
+
     private static CacheManager instance;
     private final File cacheDir;
     private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
     private final long cacheExpireMs = 86400000; // 24 hours
     private Map<String, String> sha1Cache = new HashMap<>(); // Кэш хешей в памяти
+    private final AtomicBoolean versionsCacheLogged = new AtomicBoolean();
 
     private CacheManager() {
         String workDir = SystemContext.getWorkingDirectory();
@@ -88,27 +106,74 @@ public class CacheManager {
     }
 
     // --- ВЕРСИИ ---
-    public List<String> getVersionsFromCache() {
+    public List<VersionEntry> getVersionEntriesFromCache() {
         try {
             File versionsFile = new File(cacheDir, "versions.json");
             if (versionsFile.exists()) {
                 long age = System.currentTimeMillis() - versionsFile.lastModified();
                 if (age < cacheExpireMs) {
                     String json = Files.readString(versionsFile.toPath());
-                    String[] versions = gson.fromJson(json, String[].class);
-                    LogService.info("[Cache] Загружены версии из кэша (" + versions.length + " шт)");
-                    return Arrays.asList(versions);
+                    JsonArray array = JsonParser.parseString(json).getAsJsonArray();
+                    List<VersionEntry> versions = new ArrayList<>();
+                    boolean legacy = false;
+                    for (JsonElement element : array) {
+                        if (element.isJsonPrimitive()) {
+                            versions.add(new VersionEntry(element.getAsString(), null, null));
+                            legacy = true;
+                        } else if (element.isJsonObject()) {
+                            versions.add(gson.fromJson(element, VersionEntry.class));
+                        }
+                    }
+                    if (legacy) {
+                        logVersionCacheStatus("Старый формат кэша версий найден; запрашиваем актуальные даты");
+                        return Collections.emptyList();
+                    }
+                    logVersionCacheStatus("Загружены версии из кэша (" + versions.size() + " шт)");
+                    return versions;
                 } else {
-                    LogService.info("[Cache] Кэш версий устарел (" + (age / 1000 / 60) + " минут)");
+                    logVersionCacheStatus("Кэш версий устарел (" + (age / 1000 / 60) + " минут)");
                 }
             }
         } catch (Exception e) {
             LogService.error("[Cache] Ошибка при чтении кэша версий: " + e.getMessage(), e);
         }
-        return Collections.emptyList(); // Возвращаем пустой список вместо null
+        return Collections.emptyList();
     }
 
-    public boolean saveVersionsToCache(List<String> versions) {
+    private void logVersionCacheStatus(String message) {
+        if (versionsCacheLogged.compareAndSet(false, true)) LogService.info("[Cache] " + message);
+        else LogService.debug("[Cache] " + message);
+    }
+
+    public List<String> getVersionsFromCache() {
+        List<String> ids = new ArrayList<>();
+        for (VersionEntry entry : getVersionEntriesFromCache()) {
+            if (entry.id != null) ids.add(entry.id);
+        }
+        return ids;
+    }
+
+    /** Returns stale IDs as an offline fallback, including IDs from the legacy string-array format. */
+    public List<VersionEntry> getStaleVersionEntriesFallback() {
+        try {
+            File versionsFile = new File(cacheDir, "versions.json");
+            if (!versionsFile.isFile()) return Collections.emptyList();
+            JsonArray array = JsonParser.parseString(Files.readString(versionsFile.toPath())).getAsJsonArray();
+            List<VersionEntry> entries = new ArrayList<>();
+            for (JsonElement element : array) {
+                VersionEntry entry = element.isJsonPrimitive()
+                        ? new VersionEntry(element.getAsString(), null, null)
+                        : gson.fromJson(element, VersionEntry.class);
+                if (entry != null && entry.id != null && !entry.id.isBlank()) entries.add(entry);
+            }
+            return entries;
+        } catch (Exception e) {
+            LogService.debug("[Cache] Не удалось использовать устаревший кэш версий: " + e.getMessage());
+            return Collections.emptyList();
+        }
+    }
+
+    public boolean saveVersionsToCache(List<VersionEntry> versions) {
         try {
             // Создаём директорию если её нет
             Files.createDirectories(cacheDir.toPath());
@@ -116,7 +181,7 @@ public class CacheManager {
             File versionsFile = new File(cacheDir, "versions.json");
             File tempFile = new File(cacheDir, "versions.json.tmp");
             
-            String json = gson.toJson(versions.toArray(new String[0]));
+            String json = gson.toJson(versions);
             
             // Пишем во временный файл
             Files.writeString(tempFile.toPath(), json, 
