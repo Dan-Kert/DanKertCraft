@@ -97,15 +97,8 @@ public class LogWindow {
         VBox.setVgrow(logArea, Priority.ALWAYS);
 
         stage.setScene(new Scene(layout));
+        md.dankert.dankertcraft.utils.UIHelper.configureStage(stage);
         
-        // Добавляем CSS если файл существует
-        java.net.URL cssUrl = getClass().getResource("/style.css");
-        if (cssUrl != null) {
-            stage.getScene().getStylesheets().add(cssUrl.toExternalForm());
-        } else {
-            LogService.warn("[LogWindow] CSS файл не найден, используются встроенные стили");
-        }
-
         // Если окно закрыли крестиком, просто скрываем его
         stage.setOnCloseRequest(e -> {
             e.consume();
@@ -145,13 +138,13 @@ public class LogWindow {
                     
                     // Форматируем вывод с цветом в зависимости от типа
                     if (isError) {
-                        append("❌ " + line, true);
+                        append("[ERROR] " + line, true);
                     } else if (line.contains("[GAME]")) {
-                        append("🎮 " + line.replace("[GAME]", ""), false);
+                        append(line.replace("[GAME]", ""), false);
                     } else if (line.contains("ERROR") || line.contains("WARN")) {
-                        append("⚠️  " + line, true);
+                        append(line, true);
                     } else {
-                        append("ℹ️  " + line, false);
+                        append(line, false);
                     }
                 }
             } catch (Exception e) {
@@ -193,10 +186,10 @@ public class LogWindow {
     private void updateStatus(String message, int exitCode) {
         Platform.runLater(() -> {
             if (exitCode == 0) {
-                statusLabel.setText("✅ " + message);
+                statusLabel.setText(message);
                 statusLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #2ecc71;");
             } else {
-                statusLabel.setText("❌ " + message);
+                statusLabel.setText("[ERROR] " + message);
                 statusLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #e74c3c;");
                 hasError = true;
             }
@@ -213,10 +206,10 @@ public class LogWindow {
         // Показываем уведомление
         Platform.runLater(() -> {
             Alert alert = new Alert(Alert.AlertType.INFORMATION);
-            alert.setTitle("✅ Копирование");
+            alert.setTitle("Копирование");
             alert.setHeaderText(null);
             alert.setContentText("Логи скопированы в буфер обмена (" + logs.length() + " символов)");
-            alert.showAndWait();
+            md.dankert.dankertcraft.utils.UIHelper.showAlertAndWait(alert);
         });
     }
 
@@ -258,6 +251,7 @@ public class LogWindow {
             crashStage.setTitle("Crash Report: " + latestFile.getName());
             md.dankert.dankertcraft.utils.UIHelper.setAppIcon(crashStage);
             crashStage.setScene(new Scene(crashArea, 1000, 600));
+            md.dankert.dankertcraft.utils.UIHelper.configureStage(crashStage);
             crashStage.show();
             
         } catch (Exception e) {
@@ -271,7 +265,7 @@ public class LogWindow {
             alert.setTitle(title);
             alert.setHeaderText(null);
             alert.setContentText(message);
-            alert.showAndWait();
+            md.dankert.dankertcraft.utils.UIHelper.showAlertAndWait(alert);
         });
     }
 

@@ -75,7 +75,7 @@ public class TrayManager {
             mainMenu.add(empty);
         } else {
             for (String name : recent) {
-                mainMenu.add(new MenuItem("🚀 " + name, e ->
+                mainMenu.add(new MenuItem(name, e ->
                         Platform.runLater(() -> onLaunchHandler.accept(name))
                 ));
             }

@@ -50,7 +50,7 @@ public class IconSelector extends Stage {
         }
         uploadBtn.setMaxWidth(Double.MAX_VALUE);
         uploadBtn.setPrefHeight(40);
-        uploadBtn.setStyle("-fx-background-color: #27ae60; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand; -fx-background-radius: 5;");
+        uploadBtn.setStyle("-fx-background-color: " + Themes.Colors.BUTTON_PRIMARY + "; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand; -fx-background-radius: 5;");
         uploadBtn.setOnAction(e -> uploadCustomIcon());
 
         tilePane.setHgap(15);
@@ -70,7 +70,7 @@ public class IconSelector extends Stage {
         root.getChildren().addAll(uploadBtn, scrollPane);
 
         Scene scene = new Scene(root, 550, 500);
-        this.setScene(scene);
+        md.dankert.dankertcraft.utils.UIHelper.configureStage(this, scene);
     }
 
     private void refreshIcons() {
@@ -79,8 +79,8 @@ public class IconSelector extends Stage {
         // 1. Сначала добавляем стандартную иконку
         tilePane.getChildren().add(createIconNode("standart.png", true));
 
-        // 2. Добавляем системные блоки (1-67)
-        for (int i = 1; i <= 67; i++) {
+        // Keep the picker compact: show about half of the built-in block choices.
+        for (int i = 1; i <= 33; i++) {
             String ext = (i == 9 || i == 60 || i == 62) ? ".gif" : ".png";
             String name = "block_" + i + ext;
             if (getClass().getResource("/icons/blocks/" + name) != null) {
