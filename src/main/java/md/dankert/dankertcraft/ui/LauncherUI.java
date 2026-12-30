@@ -21,6 +21,7 @@ import md.dankert.dankertcraft.utils.SingleInstanceManager;
 import md.dankert.dankertcraft.utils.SystemContext;
 import md.dankert.dankertcraft.utils.LanguageStrings;
 import md.dankert.dankertcraft.utils.InstanceConfigHelper;
+import md.dankert.dankertcraft.utils.BlockIcons;
 import md.dankert.dankertcraft.config.ConfigManager;
 import md.dankert.dankertcraft.cache.CacheManager;
 
@@ -537,16 +538,17 @@ public class LauncherUI extends Application {
     }
 
     private String getIconNameFromInstance(String instanceName) {
+        String configuredIcon = null;
         try {
             File configFile = new File(workDir, "instances" + File.separator + instanceName + File.separator + "instance.json");
             if (configFile.exists()) {
                 JsonObject json = JsonParser.parseString(Files.readString(configFile.toPath())).getAsJsonObject();
                 boolean downloaded = json.has("downloaded") && json.get("downloaded").getAsBoolean();
                 if (!downloaded) return null; // не показываем иконку пока не скачано полностью
-                if (json.has("icon")) return json.get("icon").getAsString();
+                if (json.has("icon")) configuredIcon = json.get("icon").getAsString();
             }
         } catch (Exception e) {}
-        return instanceName.contains("-fabric") ? "block_62.gif" : "standart.png";
+        return BlockIcons.resolve(configuredIcon, instanceName);
     }
 
     private ImageView createIcon(String iconName, int size) {
@@ -561,9 +563,11 @@ public class LauncherUI extends Application {
             }
 
             Image img = null;
-            if (iconName != null && iconName.startsWith("custom:")) {
+            String resolved = BlockIcons.resolve(iconName, null);
+            if (resolved != null && resolved.startsWith("custom:")) {
                 // Используем File.separator для кроссплатформности
-                File file = new File(workDir, "custom_icons" + File.separator + iconName.replace("custom:", ""));
+                File file = new File(workDir, "custom_icons" + File.separator
+                        + resolved.substring("custom:".length()));
                 if (file.exists() && file.canRead()) {
                     try (FileInputStream fis = new FileInputStream(file)) {
                         img = new Image(fis);
@@ -575,24 +579,15 @@ public class LauncherUI extends Application {
                         LogService.warn("[LauncherUI] Ошибка загрузки кастомной иконки " + iconName + ": " + e.getMessage());
                     }
                 }
-            }
-            if (img == null) {
-                String resourcePath = "/icons/blocks/" + (iconName != null ? iconName : "standart.png");
-                InputStream is = getClass().getResourceAsStream(resourcePath);
-                // Гарантированный фоллбек на standart.png (но не для самого standart.png)
-                if (is == null && !"standart.png".equals(iconName)) {
-                    is = getClass().getResourceAsStream("/icons/blocks/standart.png");
-                }
-                if (is != null) {
-                    try {
-                        img = new Image(is);
-                        if (img.isError()) {
-                            LogService.warn("[LauncherUI] Ошибка загрузки иконки (образ некорректен) " + iconName);
-                            img = null;
-                        }
-                    } catch (Exception e) {
-                        LogService.warn("[LauncherUI] Ошибка преобразования потока иконки: " + e.getMessage());
+            } else if (resolved != null) {
+                try (InputStream stream = BlockIcons.open(resolved).orElseThrow()) {
+                    img = new Image(stream);
+                    if (img.isError()) {
+                        LogService.warn("[LauncherUI] Ошибка загрузки иконки (образ некорректен) " + resolved);
+                        img = null;
                     }
+                } catch (Exception e) {
+                    LogService.warn("[LauncherUI] Ошибка преобразования потока иконки: " + e.getMessage());
                 }
             }
             if (img != null) {

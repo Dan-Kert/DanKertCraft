@@ -115,8 +115,13 @@ public class InstanceConfigHelper {
     /**
      * Получить иконку инстанса
      */
-    public static String getIcon(JsonObject config) {
-        return config.has("icon") ? config.get("icon").getAsString() : "standart.png";
+    /** Получить иконку инстанса с доступным ключом для стабильного fallback. */
+    public static String getIcon(JsonObject config, String instanceKey) {
+        if (config.has("icon") && !config.get("icon").isJsonNull()) {
+            return config.get("icon").getAsString();
+        }
+        return instanceKey == null || instanceKey.isBlank()
+            ? BlockIcons.random() : BlockIcons.stableFor(instanceKey);
     }
 
     /**
@@ -205,7 +210,7 @@ public class InstanceConfigHelper {
         config.addProperty("type", "Vanilla");
         config.addProperty("ram", "4");
         config.addProperty("javaPath", "Auto");
-        config.addProperty("icon", "standart.png");
+        config.addProperty("icon", BlockIcons.random());
         return config;
     }
 }

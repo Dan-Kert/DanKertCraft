@@ -873,8 +873,6 @@ public class GameLauncher {
 
             copyResourceIfMissing("/icons/icon_16x16.png", new File(iconsDir, "icon_16x16.png"));
             copyResourceIfMissing("/icons/icon_32x32.png", new File(iconsDir, "icon_32x32.png"));
-            // Also provide blocks fallback which some older versions may try to load
-            copyResourceIfMissing("/icons/blocks/standart.png", new File(iconsDir, "standart.png"));
         } catch (Exception e) {
             LogService.error("[GameLauncher] Ошибка при создании иконок инстанса: " + e.getMessage());
         }

@@ -17,12 +17,12 @@ import md.dankert.dankertcraft.utils.LogService;
 import md.dankert.dankertcraft.utils.SystemContext;
 import md.dankert.dankertcraft.utils.LanguageStrings;
 import md.dankert.dankertcraft.utils.IconProvider;
+import md.dankert.dankertcraft.utils.BlockIcons;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -42,7 +42,7 @@ public class InstallWindow {
     private final ComboBox<String> javaVerBox = new ComboBox<>();
     private String currentCategory = "Vanilla";
 
-    private String selectedIconFile = "standart.png";
+    private String selectedIconFile;
     private final ImageView iconPreview = new ImageView();
 
     private final TextField nameField = new TextField("New Build");
@@ -61,6 +61,7 @@ public class InstallWindow {
     }
 
     public Parent createView(Runnable onClose) {
+         selectedIconFile = BlockIcons.random();
          VBox root = new VBox(15);
          root.setPadding(new Insets(30));
          root.setMaxWidth(1100);
@@ -99,6 +100,7 @@ public class InstallWindow {
         iconBlock.setAlignment(Pos.CENTER);
         iconPreview.setFitWidth(64);
         iconPreview.setFitHeight(64);
+        iconPreview.setPreserveRatio(true);
         updateIconPreview(selectedIconFile);
 
         Button changeIconBtn = new Button();
@@ -466,15 +468,22 @@ public class InstallWindow {
 
     private void updateIconPreview(String fileName) {
         try {
-            if (fileName.startsWith("custom:")) {
-                // Используем File.separator для кроссплатформности
-                iconPreview.setImage(new Image(new FileInputStream(new File(workDir, "custom_icons" + File.separator + fileName.replace("custom:", "")))));
+            String resolved = BlockIcons.resolve(fileName, nameField.getText().trim());
+            if (resolved == null) {
+                iconPreview.setImage(null);
+            } else if (resolved.startsWith("custom:")) {
+                File customIcon = new File(workDir, "custom_icons" + File.separator
+                        + resolved.substring("custom:".length()));
+                try (FileInputStream stream = new FileInputStream(customIcon)) {
+                    iconPreview.setImage(new Image(stream));
+                }
             } else {
-                InputStream is = getClass().getResourceAsStream("/icons/blocks/" + fileName);
-                iconPreview.setImage(new Image(is != null ? is : getClass().getResourceAsStream("/icons/blocks/standart.png")));
+                try (var stream = BlockIcons.open(resolved).orElseThrow()) {
+                    iconPreview.setImage(new Image(stream));
+                }
             }
         } catch (Exception e) {
-            iconPreview.setImage(new Image(getClass().getResourceAsStream("/icons/blocks/standart.png")));
+            iconPreview.setImage(null);
         }
     }
 

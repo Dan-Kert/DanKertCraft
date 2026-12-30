@@ -14,6 +14,7 @@ import javafx.stage.Stage;
 import md.dankert.dankertcraft.utils.SystemContext;
 import md.dankert.dankertcraft.utils.LanguageStrings;
 import md.dankert.dankertcraft.utils.IconProvider;
+import md.dankert.dankertcraft.utils.BlockIcons;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -76,16 +77,8 @@ public class IconSelector extends Stage {
     private void refreshIcons() {
         tilePane.getChildren().clear();
 
-        // 1. Сначала добавляем стандартную иконку
-        tilePane.getChildren().add(createIconNode("standart.png", true));
-
-        // Keep the picker compact: show about half of the built-in block choices.
-        for (int i = 1; i <= 33; i++) {
-            String ext = (i == 9 || i == 60 || i == 62) ? ".gif" : ".png";
-            String name = "block_" + i + ext;
-            if (getClass().getResource("/icons/blocks/" + name) != null) {
-                tilePane.getChildren().add(createIconNode(name, true));
-            }
+        for (String name : BlockIcons.all()) {
+            tilePane.getChildren().add(createIconNode(name, true));
         }
 
         // 3. Добавляем пользовательские иконки из папки
@@ -113,9 +106,13 @@ public class IconSelector extends Stage {
 
         try {
             if (isSystem) {
-                iv.setImage(new Image(getClass().getResourceAsStream("/icons/blocks/" + fileName)));
+                try (var stream = BlockIcons.open(fileName).orElseThrow()) {
+                    iv.setImage(new Image(stream));
+                }
             } else {
-                iv.setImage(new Image(new FileInputStream(new File(customIconsDir, fileName))));
+                try (FileInputStream stream = new FileInputStream(new File(customIconsDir, fileName))) {
+                    iv.setImage(new Image(stream));
+                }
             }
         } catch (Exception e) {
             return new StackPane();

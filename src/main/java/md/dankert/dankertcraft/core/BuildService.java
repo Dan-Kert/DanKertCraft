@@ -84,7 +84,7 @@ public class BuildService {
                 instanceConfig.has("type") ? instanceConfig.get("type").getAsString() : "vanilla",
                 instanceConfig.has("javaPath") ? instanceConfig.get("javaPath").getAsString() : "auto",
                 instanceConfig.has("ram") ? Integer.parseInt(instanceConfig.get("ram").getAsString()) : 4,
-                instanceConfig.has("icon") ? instanceConfig.get("icon").getAsString() : "standart.png"
+                md.dankert.dankertcraft.utils.InstanceConfigHelper.getIcon(instanceConfig, instanceName)
             );
             
             File parentDir = exportFile.getAbsoluteFile().getParentFile();

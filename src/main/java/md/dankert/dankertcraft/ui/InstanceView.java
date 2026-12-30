@@ -22,6 +22,7 @@ import md.dankert.dankertcraft.utils.LanguageStrings;
 import md.dankert.dankertcraft.utils.SystemContext;
 import md.dankert.dankertcraft.utils.LogService;
 import md.dankert.dankertcraft.utils.IconProvider;
+import md.dankert.dankertcraft.utils.BlockIcons;
 import md.dankert.dankertcraft.config.ConfigManager;
 
 import java.io.File;
@@ -160,7 +161,7 @@ public class InstanceView extends VBox {
         HBox header = new HBox(30);
         header.setAlignment(Pos.CENTER_LEFT);
 
-        String iconName = config.has("icon") ? config.get("icon").getAsString() : "standart.png";
+        String iconName = InstanceConfigHelper.getIcon(config, instanceName);
         ImageView iconView = loadIcon(iconName, 120);
 
         VBox titleBox = new VBox(5);
@@ -653,19 +654,16 @@ public class InstanceView extends VBox {
         iv.setFitWidth(size); iv.setFitHeight(size);
         iv.setPreserveRatio(true);
         try {
+            String resolved = BlockIcons.resolve(iconPath, instanceName);
+            if (resolved == null) return iv;
             Image img;
-            if (iconPath.startsWith("custom:")) {
-                // Load custom icon using a URI (background loading not necessary for small icons)
-                File f = new File(workDir, "custom_icons" + File.separator + iconPath.replace("custom:", ""));
-                try (FileInputStream fis = new FileInputStream(f)) {
-                    img = new Image(fis);
-                }
+            if (resolved.startsWith("custom:")) {
+                File f = new File(workDir, "custom_icons" + File.separator
+                        + resolved.substring("custom:".length()));
+                try (FileInputStream fis = new FileInputStream(f)) { img = new Image(fis); }
             } else {
-                // Ensure resource stream is closed
-                try (InputStream is = getClass().getResourceAsStream("/icons/blocks/" + iconPath) != null ?
-                        getClass().getResourceAsStream("/icons/blocks/" + iconPath) :
-                        getClass().getResourceAsStream("/icons/blocks/standart.png")) {
-                    img = new Image(is);
+                try (InputStream stream = BlockIcons.open(resolved).orElseThrow()) {
+                    img = new Image(stream);
                 }
             }
             iv.setImage(img);

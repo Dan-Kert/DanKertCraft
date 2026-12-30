@@ -14,10 +14,10 @@ import javafx.scene.image.ImageView;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import javafx.scene.shape.Circle;
 import md.dankert.dankertcraft.utils.SystemContext;
 import md.dankert.dankertcraft.utils.LanguageStrings;
 import md.dankert.dankertcraft.utils.InstanceConfigHelper;
+import md.dankert.dankertcraft.utils.BlockIcons;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -108,15 +108,16 @@ public class Sidebar extends VBox {
     }
 
     private String getIconName(File instanceFolder) {
+        String configuredIcon = null;
         try {
             File configFile = new File(instanceFolder, "instance.json");
             if (configFile.exists()) {
                 String content = Files.readString(configFile.toPath());
                 JsonObject json = JsonParser.parseString(content).getAsJsonObject();
-                if (json.has("icon")) return json.get("icon").getAsString();
+                configuredIcon = InstanceConfigHelper.getIcon(json, instanceFolder.getName());
             }
         } catch (Exception ignore) {}
-        return instanceFolder.getName().contains("fabric") ? "/icons/fabric.png" : "/icons/minecraft.png";
+        return BlockIcons.resolve(configuredIcon, instanceFolder.getName());
     }
 
     private Button createSidebarButton(String iconPath, String tooltipText, int size) {
@@ -138,31 +139,31 @@ public class Sidebar extends VBox {
 
     try {
         Image img = null;
-        if (iconPath.startsWith("custom:")) {
+        if (iconPath != null && iconPath.startsWith("custom:")) {
             File file = new File(workDir, "custom_icons" + File.separator + iconPath.replace("custom:", ""));
-            if (file.exists()) img = new Image(new FileInputStream(file));
-        } else if (iconPath.startsWith("/")) {
+            if (file.exists()) {
+                try (FileInputStream stream = new FileInputStream(file)) { img = new Image(stream); }
+            }
+        } else if (iconPath != null && iconPath.startsWith("/")) {
             InputStream is = getClass().getResourceAsStream(iconPath);
-            if (is != null) img = new Image(is);
-        } else {
-            InputStream is = getClass().getResourceAsStream("/icons/blocks/" + iconPath);
-            if (is == null) is = getClass().getResourceAsStream("/icons/blocks/standart.png");
-            if (is != null) img = new Image(is);
-        }
-
-        if (img == null) {
-            InputStream fallback = getClass().getResourceAsStream("/icons/blocks/standart.png");
-            if (fallback != null) img = new Image(fallback);
+            if (is != null) {
+                try (is) { img = new Image(is); }
+            }
+        } else if (iconPath != null) {
+            String resolved = BlockIcons.resolve(iconPath, tooltipText);
+            if (resolved != null && resolved.startsWith("custom:")) {
+                File file = new File(workDir, "custom_icons" + File.separator
+                        + resolved.substring("custom:".length()));
+                try (FileInputStream stream = new FileInputStream(file)) { img = new Image(stream); }
+            } else if (resolved != null) {
+                try (InputStream stream = BlockIcons.open(resolved).orElseThrow()) { img = new Image(stream); }
+            }
         }
         iv.setImage(img);
     } catch (Exception e) {
         LogService.error("Ошибка Sidebar (иконка: " + iconPath + "): " + e.getMessage());
     }
 
-    // Скругление иконки (Clip)
-    Circle clip = new Circle(size / 2.0, size / 2.0, size / 2.0);
-    iv.setClip(clip);
-    
     btn.setGraphic(iv);
     
     // Тултип (подсказка при наведении)
