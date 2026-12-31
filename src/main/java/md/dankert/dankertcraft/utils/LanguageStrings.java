@@ -1002,8 +1002,8 @@ public class LanguageStrings {
         en.put("button.folder", "FOLDER");
         en.put("button.mods", "MODS");
         
-        translations.put("ru", ru);
-        translations.put("en", en);
+        translations.put(ConfigManager.LANGUAGE_RUSSIAN, ru);
+        translations.put(ConfigManager.LANGUAGE_ENGLISH, en);
     }
     
     /**
@@ -1013,14 +1013,15 @@ public class LanguageStrings {
      * @return переведённая строка или ключ, если перевод не найден
      */
     public static String get(String key, String language) {
-        if (language == null || language.isEmpty()) {
-            language = "ru";
+        if (!ConfigManager.isSupportedLanguage(language)) {
+            language = ConfigManager.LANGUAGE_ENGLISH;
         }
-        
-        Map<String, String> lang = translations.getOrDefault(language, translations.get("en"));
+
+        Map<String, String> lang = translations.getOrDefault(language,
+                translations.get(ConfigManager.LANGUAGE_ENGLISH));
         String translated = lang.get(key);
         if (translated != null) return translated;
-        translated = translations.get("en").get(key);
+        translated = translations.get(ConfigManager.LANGUAGE_ENGLISH).get(key);
         if (translated != null) return translated;
         if (missingKeysLogged.add(key)) LogService.warn("Missing translation key: " + key);
         return key;
@@ -1028,6 +1029,9 @@ public class LanguageStrings {
 
     /** Returns translation keys missing from the requested language. */
     public static Set<String> getMissingKeys(Collection<String> keys, String language) {
+        if (!ConfigManager.isSupportedLanguage(language)) {
+            language = ConfigManager.LANGUAGE_ENGLISH;
+        }
         Map<String, String> lang = translations.get(language);
         if (lang == null) return new TreeSet<>(keys);
         Set<String> missing = new TreeSet<>();
@@ -1054,6 +1058,9 @@ public class LanguageStrings {
      * @param language код языка ('ru' или 'en')
      */
     public static void setLanguage(String language) {
+        if (!ConfigManager.isSupportedLanguage(language)) {
+            language = ConfigManager.LANGUAGE_ENGLISH;
+        }
         ConfigManager.getInstance().setLanguage(language);
         currentLanguageProperty.set(language);
         LogService.info("[LanguageStrings] Язык изменён на: " + language);

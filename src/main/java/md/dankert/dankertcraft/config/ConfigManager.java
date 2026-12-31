@@ -1,15 +1,25 @@
 package md.dankert.dankertcraft.config;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import md.dankert.dankertcraft.utils.LogService;
 import com.google.gson.GsonBuilder;
 import md.dankert.dankertcraft.utils.SystemContext;
 import java.io.File;
 import java.nio.file.Files;
+import java.util.List;
+import java.util.Locale;
 import java.util.HashMap;
 import java.util.Map;
 
 public class ConfigManager {
+    public static final String LANGUAGE_RUSSIAN = "ru";
+    public static final String LANGUAGE_ENGLISH = "en";
+    public static final String LANGUAGE_RUSSIAN_NAME_KEY = "language.ru";
+    public static final String LANGUAGE_ENGLISH_NAME_KEY = "language.en";
+    public static final List<String> SUPPORTED_LANGUAGES = List.of(LANGUAGE_RUSSIAN, LANGUAGE_ENGLISH);
+
     private static ConfigManager instance;
     private Config config;
     private final File configFile;
@@ -17,7 +27,7 @@ public class ConfigManager {
 
     public static class Config {
         public String username = "DanKertPlayer";
-        public String language = "ru";
+        public String language = detectSystemLanguage(Locale.getDefault());
         public int ramGB = 4;
         public int downloadThreads = 10;
         public boolean cacheVersions = true;
@@ -43,7 +53,13 @@ public class ConfigManager {
         try {
             if (configFile.exists()) {
                 String json = Files.readString(configFile.toPath());
+                JsonObject storedConfig = JsonParser.parseString(json).getAsJsonObject();
                 config = gson.fromJson(json, Config.class);
+                if (config == null) config = new Config();
+                if (!storedConfig.has("language") || storedConfig.get("language").isJsonNull()) {
+                    config.language = detectSystemLanguage(Locale.getDefault());
+                    saveConfig();
+                }
                 LogService.info("[Config] Конфиг загружен: " + config.username);
             } else {
                 config = new Config();
@@ -167,12 +183,23 @@ public class ConfigManager {
     }
 
     public String getLanguage() {
-        return config.language != null ? config.language : "ru";
+        if (isSupportedLanguage(config.language)) return config.language;
+        return LANGUAGE_ENGLISH;
     }
 
     public void setLanguage(String lang) {
-        config.language = lang;
+        config.language = isSupportedLanguage(lang) ? lang : LANGUAGE_ENGLISH;
         saveConfig();
+    }
+
+    public static boolean isSupportedLanguage(String language) {
+        return language != null && SUPPORTED_LANGUAGES.contains(language);
+    }
+
+    public static String detectSystemLanguage(Locale locale) {
+        return locale != null && LANGUAGE_RUSSIAN.equalsIgnoreCase(locale.getLanguage())
+                ? LANGUAGE_RUSSIAN
+                : LANGUAGE_ENGLISH;
     }
 
     public Config getConfig() {

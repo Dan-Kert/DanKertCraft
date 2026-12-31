@@ -32,6 +32,7 @@ import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 
@@ -52,6 +53,7 @@ public class LauncherUI extends Application {
     private final Map<String, BooleanProperty> runningProps = new ConcurrentHashMap<>();
     private final Map<String, BooleanProperty> launchingProps = new ConcurrentHashMap<>();
     private final java.util.Set<String> launchesInProgress = ConcurrentHashMap.newKeySet();
+    private final Map<String, AtomicBoolean> stopRequests = new ConcurrentHashMap<>();
 
     @Override
     public void start(Stage primaryStage) {
@@ -155,6 +157,7 @@ public class LauncherUI extends Application {
         Process existingProcess = runningProcesses.get(instanceName);
         if (existingProcess != null && existingProcess.isAlive()) return;
         if (!launchesInProgress.add(instanceName)) return;
+        stopRequests.remove(instanceName);
 
         if (!InstanceConfigHelper.isInstalled(workDir, instanceName)) {
             launchesInProgress.remove(instanceName);
@@ -173,6 +176,7 @@ public class LauncherUI extends Application {
             @Override
             protected Void call() throws Exception {
                 Process gameProcess = null;
+                final AtomicBoolean processStopRequest = new AtomicBoolean();
                 try {
                     updateMessage("Подготовка к запуску...| | ");
                     launchContext.setListener(this);
@@ -213,6 +217,7 @@ public class LauncherUI extends Application {
                         final Process launchedProcess = launcher.launch(instanceName, launchRam, currentUsername,
                             this, launchContext);
                     gameProcess = launchedProcess;
+                        stopRequests.put(instanceName, processStopRequest);
 
                     // Регистрируем процесс и отмечаем состояние "запущено" для UI
                     runningProcesses.put(instanceName, launchedProcess);
@@ -226,7 +231,7 @@ public class LauncherUI extends Application {
                         boolean showLog = md.dankert.dankertcraft.config.ConfigManager.getInstance().getBooleanSetting("show_log_window", false);
                         if (showLog) {
                             LogWindow crashMonitor = new LogWindow(instanceName);
-                            crashMonitor.monitor(launchedProcess);
+                            crashMonitor.monitor(launchedProcess, processStopRequest);
                         }
 
                         // Скрывать окно при запуске игры — только если включена настройка
@@ -256,19 +261,25 @@ public class LauncherUI extends Application {
 
                     // Снимаем флаг запущенной сборки
                     runningProcesses.remove(instanceName);
+                    stopRequests.remove(instanceName, processStopRequest);
+                    boolean stoppedByUser = processStopRequest.get();
                     if (prop != null) {
                         Platform.runLater(() -> prop.set(false));
                     }
 
-                    LogService.info("[UI] Игра завершила работу с кодом: " + exitCode);
+                    if (stoppedByUser) {
+                        LogService.info("[UI] Игра остановлена пользователем (код " + exitCode + ")");
+                    } else {
+                        LogService.info("[UI] Игра завершила работу с кодом: " + exitCode);
+                    }
 
                     // Показываем launcher после завершения игры
                     final int completedExitCode = exitCode;
                     Platform.runLater(() -> {
                         primaryStage.show();
-                        if (completedExitCode != 0 && fabricIncompatibility.get()) {
+                        if (!stoppedByUser && completedExitCode != 0 && fabricIncompatibility.get()) {
                             showModsPage(instanceName, "Fabric", true);
-                        } else if (completedExitCode != 0) {
+                        } else if (!stoppedByUser && completedExitCode != 0) {
                             md.dankert.dankertcraft.utils.UIHelper.showAlert(new Alert(Alert.AlertType.WARNING,
                                 "Игра закрылась с кодом: " + completedExitCode + "\n\nПроверьте логи для деталей."));
                         }
@@ -281,6 +292,7 @@ public class LauncherUI extends Application {
                         return null;
                     }
                     LogService.error("[UI] Критическая ошибка запуска: " + ex.getMessage(), ex);
+                    stopRequests.remove(instanceName, processStopRequest);
                     Platform.runLater(() -> {
                         primaryStage.show();
                         md.dankert.dankertcraft.utils.UIHelper.showAlert(
@@ -295,6 +307,7 @@ public class LauncherUI extends Application {
                     }
                     throw ex;
                 } finally {
+                    stopRequests.remove(instanceName, processStopRequest);
                     if (gameProcess != null && gameProcess.isAlive()) {
                         boolean interruptedWhileWaiting = false;
                         while (gameProcess.isAlive()) {
@@ -335,8 +348,10 @@ public class LauncherUI extends Application {
         if (p != null && p.isAlive()) {
             try {
                 LogService.info("[UI] Останавливаем экземпляр: " + instanceName);
+                stopRequests.computeIfAbsent(instanceName, key -> new AtomicBoolean()).set(true);
                 p.destroy();
             } catch (Exception e) {
+                stopRequests.remove(instanceName);
                 LogService.error("[UI] Не удалось остановить экземпляр: " + instanceName, e);
             }
         }

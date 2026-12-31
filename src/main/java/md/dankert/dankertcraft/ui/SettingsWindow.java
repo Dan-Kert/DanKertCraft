@@ -6,6 +6,7 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
+import javafx.util.StringConverter;
 import md.dankert.dankertcraft.config.ConfigManager;
 import md.dankert.dankertcraft.cache.CacheManager;
 import md.dankert.dankertcraft.utils.LogService;
@@ -137,17 +138,45 @@ public class SettingsWindow {
         langTitle.setGraphicTextGap(8);
 
         ComboBox<String> langCombo = new ComboBox<>();
-        // Здесь используем t() для наполнения, так как элементы списка меняются редко
-        langCombo.getItems().addAll("🇷🇺 " + LanguageStrings.get("language.ru"), "🇬🇧 " + LanguageStrings.get("language.en"));
+        langCombo.getItems().setAll(ConfigManager.SUPPORTED_LANGUAGES);
+        StringConverter<String> languageConverter = new StringConverter<>() {
+            @Override
+            public String toString(String languageCode) {
+                if (ConfigManager.LANGUAGE_RUSSIAN.equals(languageCode)) {
+                    return LanguageStrings.get(ConfigManager.LANGUAGE_RUSSIAN_NAME_KEY);
+                }
+                if (ConfigManager.LANGUAGE_ENGLISH.equals(languageCode)) {
+                    return LanguageStrings.get(ConfigManager.LANGUAGE_ENGLISH_NAME_KEY);
+                }
+                return LanguageStrings.get(ConfigManager.LANGUAGE_ENGLISH_NAME_KEY);
+            }
 
-        String currentLang = LanguageStrings.getCurrentLanguage();
-        langCombo.setValue(currentLang.equals("ru") ? ("🇷🇺 " + LanguageStrings.get("language.ru")) : ("🇬🇧 " + LanguageStrings.get("language.en")));
+            @Override
+            public String fromString(String displayName) {
+                return null;
+            }
+        };
+        langCombo.setConverter(languageConverter);
+        langCombo.setCellFactory(list -> new ListCell<>() {
+            @Override
+            protected void updateItem(String languageCode, boolean empty) {
+                super.updateItem(languageCode, empty);
+                setText(empty ? null : languageConverter.toString(languageCode));
+            }
+        });
+        ListCell<String> selectedLanguageCell = new ListCell<>() {
+            @Override
+            protected void updateItem(String languageCode, boolean empty) {
+                super.updateItem(languageCode, empty);
+                setText(empty ? null : languageConverter.toString(languageCode));
+            }
+        };
+        langCombo.setButtonCell(selectedLanguageCell);
+        langCombo.setValue(LanguageStrings.getCurrentLanguage());
         langCombo.setPrefWidth(250);
 
         langCombo.setOnAction(e -> {
-            String selected = langCombo.getValue();
-            String langCode = selected.contains("Русский") || selected.contains("🇷🇺") ? "ru" : "en";
-            LanguageStrings.setLanguage(langCode);
+            LanguageStrings.setLanguage(langCombo.getValue());
             // Уведомление берем через t() т.к. оно разовое
             showNotification(LanguageStrings.get("notification.language.changed"));
         });

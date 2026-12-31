@@ -19,6 +19,7 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class LogWindow {
     private final TextArea logArea = new TextArea();
@@ -107,6 +108,10 @@ public class LogWindow {
     }
 
     public void monitor(Process process) {
+        monitor(process, new AtomicBoolean());
+    }
+
+    public void monitor(Process process, AtomicBoolean stopRequested) {
         // Читаем оба потока: и обычный вывод, и ошибки
         captureStream(process.getInputStream(), false);
         captureStream(process.getErrorStream(), true);
@@ -114,12 +119,16 @@ public class LogWindow {
         new Thread(() -> {
             try {
                 int exitCode = process.waitFor();
-                updateStatus("Процесс завершен с кодом: " + exitCode, exitCode);
+                boolean stoppedByUser = stopRequested.get();
+                String status = stoppedByUser
+                    ? "Игра остановлена пользователем (код " + exitCode + ")"
+                    : "Процесс завершен с кодом: " + exitCode;
+                updateStatus(status, exitCode, stoppedByUser);
 
                 // Открываем окно если:
-                // 1. Был выход с ошибкой (exitCode != 0)
+                // 1. Был непреднамеренный выход с ошибкой (exitCode != 0)
                 // 2. Обнаружены критические ошибки в логах
-                if (exitCode != 0 || hasError) {
+                if ((exitCode != 0 && !stoppedByUser) || hasError) {
                     Platform.runLater(this::showWindow);
                 }
             } catch (Exception e) {
@@ -135,7 +144,6 @@ public class LogWindow {
                 while ((line = reader.readLine()) != null) {
                     // Проверяем на критические ошибки
                     checkForCriticalErrors(line);
-                    
                     // Форматируем вывод с цветом в зависимости от типа
                     if (isError) {
                         append("[ERROR] " + line, true);
@@ -183,14 +191,16 @@ public class LogWindow {
         });
     }
 
-    private void updateStatus(String message, int exitCode) {
+    private void updateStatus(String message, int exitCode, boolean stoppedByUser) {
         Platform.runLater(() -> {
-            if (exitCode == 0) {
+            if (exitCode == 0 || stoppedByUser) {
                 statusLabel.setText(message);
-                statusLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #2ecc71;");
+                statusLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: "
+                        + Themes.Colors.SUCCESS_COLOR + ";");
             } else {
                 statusLabel.setText("[ERROR] " + message);
-                statusLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #e74c3c;");
+                statusLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: "
+                        + Themes.Colors.ERROR_COLOR + ";");
                 hasError = true;
             }
         });
