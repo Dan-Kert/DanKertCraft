@@ -17,6 +17,8 @@ import javafx.scene.paint.CycleMethod;
 import javafx.stage.FileChooser;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
+import javafx.geometry.Rectangle2D;
+import javafx.scene.input.MouseEvent;
 import md.dankert.dankertcraft.utils.InstanceConfigHelper;
 import md.dankert.dankertcraft.utils.LanguageStrings;
 import md.dankert.dankertcraft.utils.SystemContext;
@@ -37,13 +39,36 @@ import java.util.List;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.stream.Collectors;
-import javafx.animation.ScaleTransition;
+import javafx.animation.TranslateTransition;
 import javafx.util.Duration;
 import javafx.scene.shape.Rectangle;
 import java.lang.management.ManagementFactory;
 import java.util.regex.Pattern;
 
 public class InstanceView extends VBox {
+
+    private static final double SCREENSHOT_CARD_PADDING = 18;
+    private static final double SCREENSHOT_CARD_RADIUS = 16;
+    private static final double SCREENSHOT_CARD_BORDER_WIDTH = 1;
+    private static final double SCREENSHOT_CARD_SPACING = 16;
+    private static final double SCREENSHOT_HEADER_SPACING = 8;
+    private static final double SCREENSHOT_TITLE_FONT_SIZE = 16;
+    private static final double SCREENSHOT_ASPECT_RATIO = 285.0 / 170.0;
+    private static final double SCREENSHOT_TARGET_CELL_WIDTH = 285;
+    private static final int SCREENSHOT_MIN_VISIBLE_COUNT = 1;
+    private static final double SCREENSHOT_MAX_CELL_WIDTH = SCREENSHOT_TARGET_CELL_WIDTH * 1.25;
+    private static final double SCREENSHOT_PREVIEW_RADIUS = 12;
+    private static final double SCREENSHOT_PREVIEW_GAP = 16;
+    private static final double SCREENSHOT_ZOOM_BUTTON_SIZE = 30;
+    private static final double SCREENSHOT_ZOOM_BUTTON_RADIUS = 8;
+    private static final double SCREENSHOT_ZOOM_BUTTON_INSET = 10;
+    private static final double SCREENSHOT_ZOOM_ICON_SIZE = 16;
+    private static final double SCREENSHOT_ARROW_BUTTON_SIZE = 36;
+    private static final double SCREENSHOT_ARROW_FONT_SIZE = 26;
+    private static final double SCREENSHOT_ANIMATION_MILLIS = 250;
+    private static final double SCREENSHOT_IMAGE_RESOLUTION_SCALE = 2;
+    private static final double SCREENSHOT_DISABLED_OPACITY = 0.3;
+    private static final int SCREENSHOTS_MAX_COUNT = 12;
 
     private final String workDir = SystemContext.getWorkingDirectory();
     private final String instanceName;
@@ -70,6 +95,8 @@ public class InstanceView extends VBox {
 
         this.setPadding(new Insets(30, 50, 50, 50));
         this.setSpacing(30);
+        this.setMinWidth(0);
+        this.setMaxWidth(Double.MAX_VALUE);
         // Allow Themes to control background color
         this.setStyle("");
 
@@ -252,7 +279,7 @@ public class InstanceView extends VBox {
         }
 
         // Добавляем основные блоки
-        this.getChildren().addAll(topBar, header, infoBar, actions);
+        this.getChildren().addAll(topBar, header, actions, infoBar);
 
         // Добавляем секцию скриншотов
         VBox screenshotsSection = createScreenshotsSection();
@@ -261,21 +288,132 @@ public class InstanceView extends VBox {
 
     // --- СЕКЦИЯ СКРИНШОТОВ ---
     private VBox createScreenshotsSection() {
-        VBox container = new VBox(10);
-        container.setStyle("-fx-padding: 10 0 0 0;");
+        VBox container = new VBox(SCREENSHOT_CARD_SPACING);
+        container.setMinWidth(0);
+        container.setMaxWidth(Double.MAX_VALUE);
+        container.setStyle("-fx-background-color: " + Themes.Colors.BG_SECONDARY
+            + "; -fx-border-color: " + Themes.Colors.BORDER_COLOR
+            + "; -fx-border-width: " + SCREENSHOT_CARD_BORDER_WIDTH
+            + "; -fx-background-radius: " + SCREENSHOT_CARD_RADIUS
+            + "; -fx-border-radius: " + SCREENSHOT_CARD_RADIUS
+            + "; -fx-padding: " + SCREENSHOT_CARD_PADDING + ";");
+        container.setVisible(false);
+        container.setManaged(false);
 
         Label head = new Label(t("label.screenshots"));
-        head.setStyle("-fx-font-size: 16px; -fx-text-fill: " + Themes.Colors.TEXT_PRIMARY + "; -fx-font-weight: bold;");
+        head.setStyle("-fx-font-size: " + SCREENSHOT_TITLE_FONT_SIZE + "px; -fx-text-fill: "
+            + Themes.Colors.TEXT_PRIMARY + "; -fx-font-weight: bold;");
+        Button previousButton = createScreenshotArrow("‹");
+        Button nextButton = createScreenshotArrow("›");
+        HBox navigation = new HBox(SCREENSHOT_HEADER_SPACING, previousButton, nextButton);
+        navigation.setAlignment(Pos.CENTER_RIGHT);
+        HBox header = new HBox(head, navigation);
+        header.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(navigation, Priority.ALWAYS);
 
-        FlowPane gallery = new FlowPane(10, 10);
-        gallery.setPrefWrapLength(800);
+        HBox gallery = new HBox(SCREENSHOT_PREVIEW_GAP);
+        gallery.setAlignment(Pos.CENTER_LEFT);
+        gallery.setManaged(false);
+        Pane viewport = new Pane(gallery);
+        viewport.setMinWidth(0);
+        viewport.setPrefWidth(0);
+        viewport.setMaxWidth(Double.MAX_VALUE);
+        viewport.setMinHeight(0);
+        viewport.setPrefHeight(0);
+        viewport.setMaxHeight(Double.MAX_VALUE);
+        gallery.setLayoutX(0);
+        gallery.setLayoutY(0);
 
-        ScrollPane scroll = new ScrollPane(gallery);
-        scroll.setFitToWidth(true);
-        scroll.setPrefHeight(160);
-        scroll.setStyle("-fx-background: transparent; -fx-background-color: transparent;");
+        Rectangle viewportClip = new Rectangle();
+        viewportClip.setArcWidth(SCREENSHOT_PREVIEW_RADIUS * 2);
+        viewportClip.setArcHeight(SCREENSHOT_PREVIEW_RADIUS * 2);
+        viewport.setClip(viewportClip);
+        viewport.widthProperty().addListener((observable, oldWidth, newWidth) ->
+            viewportClip.setWidth(newWidth.doubleValue()));
+        viewport.heightProperty().addListener((observable, oldHeight, newHeight) ->
+            viewportClip.setHeight(newHeight.doubleValue()));
 
-        // Загружаем миниатюры в отдельном потоке, используем background loading и ограничиваем количество
+        TranslateTransition transition = new TranslateTransition(
+            Duration.millis(SCREENSHOT_ANIMATION_MILLIS), gallery);
+        int[] firstVisibleIndex = {0};
+        int[] visibleCount = {1};
+        double[] cellWidth = {SCREENSHOT_TARGET_CELL_WIDTH};
+        double[] cellHeight = {SCREENSHOT_TARGET_CELL_WIDTH / SCREENSHOT_ASPECT_RATIO};
+        Runnable[] updateNavigation = new Runnable[1];
+        Runnable relayout = () -> {
+            double viewportWidth = viewport.getWidth();
+            if (viewportWidth <= 0) return;
+
+            int count = gallery.getChildren().size();
+                visibleCount[0] = Math.max(SCREENSHOT_MIN_VISIBLE_COUNT, (int) Math.round(
+                    (viewportWidth + SCREENSHOT_PREVIEW_GAP)
+                            / (SCREENSHOT_TARGET_CELL_WIDTH + SCREENSHOT_PREVIEW_GAP)));
+                while ((viewportWidth - (visibleCount[0] - 1) * SCREENSHOT_PREVIEW_GAP)
+                    / visibleCount[0] > SCREENSHOT_MAX_CELL_WIDTH) {
+                visibleCount[0]++;
+                }
+            cellWidth[0] = (viewportWidth - (visibleCount[0] - 1) * SCREENSHOT_PREVIEW_GAP)
+                    / visibleCount[0];
+            cellHeight[0] = cellWidth[0] / SCREENSHOT_ASPECT_RATIO;
+            int maxIndex = Math.max(0, count - visibleCount[0]);
+            firstVisibleIndex[0] = Math.min(firstVisibleIndex[0], maxIndex);
+
+            viewport.setMinHeight(cellHeight[0]);
+            viewport.setPrefHeight(cellHeight[0]);
+            viewport.resize(viewportWidth, cellHeight[0]);
+            gallery.setSpacing(SCREENSHOT_PREVIEW_GAP);
+            gallery.resize(count == 0 ? 0
+                            : count * cellWidth[0] + (count - 1) * SCREENSHOT_PREVIEW_GAP,
+                    cellHeight[0]);
+            for (javafx.scene.Node node : gallery.getChildren()) {
+                if (!(node instanceof StackPane tile)) continue;
+                tile.setMinSize(cellWidth[0], cellHeight[0]);
+                tile.setPrefSize(cellWidth[0], cellHeight[0]);
+                tile.setMaxSize(cellWidth[0], cellHeight[0]);
+                Rectangle tileClip = (Rectangle) tile.getClip();
+                tileClip.setWidth(cellWidth[0]);
+                tileClip.setHeight(cellHeight[0]);
+                ImageView imageView = (ImageView) tile.getProperties().get("screenshotImageView");
+                if (imageView != null) {
+                    imageView.setFitWidth(cellWidth[0]);
+                    imageView.setFitHeight(cellHeight[0]);
+                    applyScreenshotCover(imageView, (Image) imageView.getImage());
+                }
+                Button zoomButton = (Button) tile.getProperties().get("screenshotZoomButton");
+                if (zoomButton != null) {
+                    StackPane.setMargin(zoomButton, new Insets(0,
+                            SCREENSHOT_ZOOM_BUTTON_INSET, SCREENSHOT_ZOOM_BUTTON_INSET, 0));
+                }
+            }
+            gallery.layout();
+            transition.stop();
+            gallery.setTranslateX(-firstVisibleIndex[0]
+                    * (cellWidth[0] + SCREENSHOT_PREVIEW_GAP));
+                container.requestLayout();
+                InstanceView.this.requestLayout();
+            if (updateNavigation[0] != null) updateNavigation[0].run();
+        };
+        updateNavigation[0] = () -> {
+            int maxIndex = Math.max(0, gallery.getChildren().size() - visibleCount[0]);
+            boolean atStart = firstVisibleIndex[0] == 0;
+            boolean atEnd = firstVisibleIndex[0] >= maxIndex;
+            previousButton.setDisable(atStart);
+            nextButton.setDisable(atEnd);
+            previousButton.setOpacity(atStart ? SCREENSHOT_DISABLED_OPACITY : 1);
+            nextButton.setOpacity(atEnd ? SCREENSHOT_DISABLED_OPACITY : 1);
+        };
+        viewport.widthProperty().addListener((observable, oldWidth, newWidth) -> relayout.run());
+        previousButton.setOnAction(event -> moveScreenshotCarousel(
+            -1, gallery, transition, firstVisibleIndex, visibleCount,
+                cellWidth, updateNavigation[0]));
+        nextButton.setOnAction(event -> moveScreenshotCarousel(
+            1, gallery, transition, firstVisibleIndex, visibleCount,
+                cellWidth, updateNavigation[0]));
+        updateNavigation[0].run();
+
+        container.getChildren().addAll(header, viewport);
+
+        // Сканируем файлы в отдельном потоке; Image загружается JavaFX в фоне.
         new Thread(() -> {
             try {
                 File screenshotsDir = new File(workDir, "instances/" + instanceName + "/screenshots");
@@ -287,54 +425,134 @@ public class InstanceView extends VBox {
                     });
                     if (arr != null) {
                         images = Arrays.stream(arr)
-                                .sorted((a, b) -> Long.compare(b.lastModified(), a.lastModified()))
-                                .limit(12) // limit to last 12 screenshots
+                                .sorted(Comparator.comparingLong(File::lastModified).reversed())
+                                .limit(SCREENSHOTS_MAX_COUNT)
                                 .collect(Collectors.toList());
                     }
                 }
 
-                List<javafx.scene.Node> nodes = new ArrayList<>();
-                for (File imgFile : images) {
-                    try {
-                        // Use URI constructor with backgroundLoading=true to avoid blocking UI
-                        String uri = imgFile.toURI().toString();
-                        javafx.scene.image.Image img = new javafx.scene.image.Image(uri, 260, 0, true, true, true);
-                        ImageView iv = new ImageView(img);
-                        iv.setFitWidth(200);
-                        iv.setPreserveRatio(true);
-                        iv.getStyleClass().add("screenshot-thumb");
-                        iv.setOnMouseClicked(e -> showImageModal(imgFile));
+                List<File> screenshots = images;
+                Platform.runLater(() -> {
+                    if (screenshots.isEmpty()) return;
+                    List<StackPane> tiles = new ArrayList<>();
+                    for (File imgFile : screenshots) {
+                        try {
+                            Image image = new Image(imgFile.toURI().toString(),
+                                    SCREENSHOT_TARGET_CELL_WIDTH * SCREENSHOT_IMAGE_RESOLUTION_SCALE,
+                                    SCREENSHOT_TARGET_CELL_WIDTH / SCREENSHOT_ASPECT_RATIO
+                                            * SCREENSHOT_IMAGE_RESOLUTION_SCALE,
+                                    true, true, true);
+                            ImageView imageView = new ImageView(image);
+                            imageView.setFitWidth(SCREENSHOT_TARGET_CELL_WIDTH);
+                            imageView.setFitHeight(SCREENSHOT_TARGET_CELL_WIDTH / SCREENSHOT_ASPECT_RATIO);
+                            imageView.setPreserveRatio(true);
+                            imageView.setSmooth(true);
+                            image.widthProperty().addListener((observable, oldWidth, newWidth) ->
+                                    applyScreenshotCover(imageView, image));
+                            image.heightProperty().addListener((observable, oldHeight, newHeight) ->
+                                    applyScreenshotCover(imageView, image));
+                            applyScreenshotCover(imageView, image);
 
-                        // Rounded clip
-                        Rectangle clip = new Rectangle(200, 120);
-                        clip.setArcWidth(12);
-                        clip.setArcHeight(12);
-                        iv.setClip(clip);
+                            StackPane tile = new StackPane(imageView);
+                            double initialCellHeight = SCREENSHOT_TARGET_CELL_WIDTH / SCREENSHOT_ASPECT_RATIO;
+                            tile.setMinSize(SCREENSHOT_TARGET_CELL_WIDTH, initialCellHeight);
+                            tile.setPrefSize(SCREENSHOT_TARGET_CELL_WIDTH, initialCellHeight);
+                            tile.setMaxSize(SCREENSHOT_TARGET_CELL_WIDTH, initialCellHeight);
+                            Rectangle tileClip = new Rectangle(SCREENSHOT_TARGET_CELL_WIDTH, initialCellHeight);
+                            tileClip.setArcWidth(SCREENSHOT_PREVIEW_RADIUS * 2);
+                            tileClip.setArcHeight(SCREENSHOT_PREVIEW_RADIUS * 2);
+                            tile.setClip(tileClip);
+                            tile.setOnMouseClicked(event -> showImageModal(imgFile));
 
-                        // Hover scale transition
-                        ScaleTransition stEnter = new ScaleTransition(Duration.millis(140), iv);
-                        stEnter.setToX(1.04);
-                        stEnter.setToY(1.04);
-                        ScaleTransition stExit = new ScaleTransition(Duration.millis(120), iv);
-                        stExit.setToX(1.0);
-                        stExit.setToY(1.0);
-                        iv.setOnMouseEntered(ev -> stEnter.playFromStart());
-                        iv.setOnMouseExited(ev -> stExit.playFromStart());
-
-                        nodes.add(iv);
-                    } catch (Exception ex) {
-                        LogService.warn("[InstanceView] Не удалось загрузить скриншот: " + imgFile.getAbsolutePath());
+                            Button zoomButton = new Button();
+                            zoomButton.setGraphic(IconProvider.getIcon(IconProvider.SEARCH,
+                                    (int) SCREENSHOT_ZOOM_ICON_SIZE));
+                            zoomButton.setMinSize(SCREENSHOT_ZOOM_BUTTON_SIZE, SCREENSHOT_ZOOM_BUTTON_SIZE);
+                            zoomButton.setPrefSize(SCREENSHOT_ZOOM_BUTTON_SIZE, SCREENSHOT_ZOOM_BUTTON_SIZE);
+                            zoomButton.setMaxSize(SCREENSHOT_ZOOM_BUTTON_SIZE, SCREENSHOT_ZOOM_BUTTON_SIZE);
+                            zoomButton.setStyle("-fx-background-color: " + Themes.Colors.OVERLAY
+                                    + "; -fx-background-radius: " + SCREENSHOT_ZOOM_BUTTON_RADIUS
+                                    + "; -fx-padding: 0; -fx-cursor: hand;");
+                            zoomButton.setOnAction(event -> showImageModal(imgFile));
+                            zoomButton.addEventHandler(MouseEvent.MOUSE_CLICKED, MouseEvent::consume);
+                            StackPane.setAlignment(zoomButton, Pos.BOTTOM_RIGHT);
+                            StackPane.setMargin(zoomButton, new Insets(0,
+                                    SCREENSHOT_ZOOM_BUTTON_INSET, SCREENSHOT_ZOOM_BUTTON_INSET, 0));
+                            tile.getProperties().put("screenshotImageView", imageView);
+                            tile.getProperties().put("screenshotZoomButton", zoomButton);
+                            tile.getChildren().add(zoomButton);
+                            tiles.add(tile);
+                        } catch (Exception ex) {
+                            LogService.warn("[InstanceView] Не удалось загрузить скриншот: " + imgFile.getAbsolutePath());
+                        }
                     }
-                }
-
-                Platform.runLater(() -> gallery.getChildren().setAll(nodes));
+                    if (tiles.isEmpty()) return;
+                    gallery.getChildren().setAll(tiles);
+                    relayout.run();
+                    container.setManaged(true);
+                    container.setVisible(true);
+                });
             } catch (Exception e) {
                 LogService.error("[InstanceView] Ошибка при загрузке скриншотов", e);
             }
         }, "Screenshots-Loader").start();
 
-        container.getChildren().addAll(head, scroll);
         return container;
+    }
+
+    private Button createScreenshotArrow(String symbol) {
+        Button button = new Button(symbol);
+        button.setMinSize(SCREENSHOT_ARROW_BUTTON_SIZE, SCREENSHOT_ARROW_BUTTON_SIZE);
+        button.setPrefSize(SCREENSHOT_ARROW_BUTTON_SIZE, SCREENSHOT_ARROW_BUTTON_SIZE);
+        button.setMaxSize(SCREENSHOT_ARROW_BUTTON_SIZE, SCREENSHOT_ARROW_BUTTON_SIZE);
+        button.setStyle("-fx-background-color: transparent; -fx-text-fill: " + Themes.Colors.TEXT_SECONDARY
+                + "; -fx-font-size: " + SCREENSHOT_ARROW_FONT_SIZE + "px; -fx-padding: 0; -fx-cursor: hand;");
+        button.setOnMouseEntered(event -> {
+            if (!button.isDisabled()) {
+                button.setStyle("-fx-background-color: transparent; -fx-text-fill: " + Themes.Colors.TEXT_PRIMARY
+                        + "; -fx-font-size: " + SCREENSHOT_ARROW_FONT_SIZE + "px; -fx-padding: 0; -fx-cursor: hand;");
+            }
+        });
+        button.setOnMouseExited(event -> button.setStyle(
+                "-fx-background-color: transparent; -fx-text-fill: " + Themes.Colors.TEXT_SECONDARY
+                        + "; -fx-font-size: " + SCREENSHOT_ARROW_FONT_SIZE + "px; -fx-padding: 0; -fx-cursor: hand;"));
+        return button;
+    }
+
+    private void moveScreenshotCarousel(int direction, HBox gallery, TranslateTransition transition,
+                                        int[] firstVisibleIndex, int[] visibleCount,
+                                        double[] cellWidth, Runnable updateNavigation) {
+        int maxIndex = Math.max(0, gallery.getChildren().size() - visibleCount[0]);
+        firstVisibleIndex[0] = Math.max(0,
+                Math.min(maxIndex, firstVisibleIndex[0] + direction));
+        transition.stop();
+        transition.setFromX(gallery.getTranslateX());
+        transition.setToX(-firstVisibleIndex[0] * (cellWidth[0] + SCREENSHOT_PREVIEW_GAP));
+        transition.setDuration(Duration.millis(SCREENSHOT_ANIMATION_MILLIS));
+        transition.setOnFinished(event -> updateNavigation.run());
+        updateNavigation.run();
+        transition.playFromStart();
+    }
+
+    private void applyScreenshotCover(ImageView imageView, Image image) {
+        double imageWidth = image.getWidth();
+        double imageHeight = image.getHeight();
+        if (imageWidth <= 0 || imageHeight <= 0) return;
+
+        double targetRatio = SCREENSHOT_ASPECT_RATIO;
+        double sourceRatio = imageWidth / imageHeight;
+        double viewportWidth = imageWidth;
+        double viewportHeight = imageHeight;
+        double x = 0;
+        double y = 0;
+        if (sourceRatio > targetRatio) {
+            viewportWidth = imageHeight * targetRatio;
+            x = (imageWidth - viewportWidth) / 2;
+        } else {
+            viewportHeight = imageWidth / targetRatio;
+            y = (imageHeight - viewportHeight) / 2;
+        }
+        imageView.setViewport(new Rectangle2D(x, y, viewportWidth, viewportHeight));
     }
 
     // --- МОДАЛЬНОЕ ОКНО НАСТРОЕК ---

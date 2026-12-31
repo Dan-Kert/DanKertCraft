@@ -377,10 +377,22 @@ public class LauncherUI extends Application {
             contentArea.getChildren().clear();
             BooleanProperty running = runningProps.computeIfAbsent(instanceName, key -> new SimpleBooleanProperty(false));
             BooleanProperty launching = launchingProps.computeIfAbsent(instanceName, key -> new SimpleBooleanProperty(false));
-            contentArea.getChildren().add(new InstanceView(instanceName, this::startLaunchThread,
+            contentArea.getChildren().add(wrapInScroll(new InstanceView(instanceName, this::startLaunchThread,
                     this::showHomeContent, running, launching, this::stopInstance,
-                    (name, type) -> showModsPage(name, type)));
+                    (name, type) -> showModsPage(name, type))));
         };
+    }
+
+    private ScrollPane wrapInScroll(InstanceView instanceView) {
+        ScrollPane scrollPane = new ScrollPane(instanceView);
+        scrollPane.setFitToWidth(true);
+        scrollPane.setFitToHeight(true);
+        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollPane.setStyle("-fx-background: transparent; -fx-background-color: transparent;");
+        scrollPane.getStyleClass().add("instance-page-scroll");
+        scrollPane.setVvalue(0);
+        return scrollPane;
     }
 
      private void showHomeContent() {
@@ -533,7 +545,7 @@ public class LauncherUI extends Application {
             BooleanProperty launching = launchingProps.computeIfAbsent(instanceName, k -> new SimpleBooleanProperty(false));
                 InstanceView view = new InstanceView(instanceName, this::startLaunchThread, this::showHomeContent,
                     prop, launching, this::stopInstance, (name, type) -> showModsPage(name, type));
-            contentArea.getChildren().add(view);
+            contentArea.getChildren().add(wrapInScroll(view));
         });
     }
 
