@@ -11,9 +11,6 @@ import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
-import javafx.scene.paint.LinearGradient;
-import javafx.scene.paint.Stop;
-import javafx.scene.paint.CycleMethod;
 import javafx.stage.FileChooser;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
@@ -114,21 +111,7 @@ public class InstanceView extends VBox {
         exportProgress.setManaged(false);
 
         ContextMenu settingsMenu = new ContextMenu();
-
-        // СТИЛИЗАЦИЯ МЕНЮ (Убираем белые края и фон)
-        settingsMenu.setStyle("-fx-background-color: " + Themes.Colors.BG_PRIMARY + "; -fx-border-color: " + Themes.Colors.BORDER_COLOR + "; -fx-border-radius: 5; -fx-background-radius: 5; -fx-padding: 0;");
-
-        // Принудительное окрашивание внутреннего контейнера при показе
-        settingsMenu.addEventHandler(javafx.stage.WindowEvent.WINDOW_SHOWING, e -> {
-            if (settingsMenu.getScene() != null && settingsMenu.getScene().getRoot() != null) {
-                settingsMenu.getScene().getRoot().setStyle(
-                        "-fx-base: " + Themes.Colors.BG_PRIMARY + "; " +
-                                "-fx-control-inner-background: " + Themes.Colors.BG_PRIMARY + "; " +
-                                "-fx-background-color: transparent; " + // Прозрачный, чтобы видеть фон ContextMenu
-                                "-fx-text-fill: white;"
-                );
-            }
-        });
+        settingsMenu.getStyleClass().add("instance-settings-menu");
 
         MenuItem editIcon = new MenuItem(IconProvider.extractText(t("button.change.icon")));
         if (IconProvider.hasIconPrefix(t("button.change.icon"))) {
@@ -155,13 +138,7 @@ public class InstanceView extends VBox {
             delete.setGraphic(IconProvider.getIconByName(IconProvider.extractIconName(t("button.delete.build")), 14));
         }
 
-        // Стили для текста и отступов пунктов
-        String itemStyle = "-fx-text-fill: white; -fx-padding: 10 20; -fx-font-size: 13px;";
-        editIcon.setStyle(itemStyle);
-        editSettings.setStyle(itemStyle);
-        changeNickname.setStyle(itemStyle);
-        exportItem.setStyle(itemStyle);
-        delete.setStyle(itemStyle + "-fx-text-fill: #e74c3c;"); // Красный для удаления
+        delete.getStyleClass().add("danger-menu-item");
 
         settingsMenu.getItems().addAll(editIcon, editSettings, changeNickname, new SeparatorMenuItem(), exportItem, delete);
 
@@ -242,7 +219,7 @@ public class InstanceView extends VBox {
             playBtn.setGraphic(IconProvider.getIconByName(IconProvider.extractIconName(t("button.play")), 16));
             playBtn.getStyleClass().add("icon-" + IconProvider.extractIconName(t("button.play")));
         }
-        applyGlassmorphismStyle(playBtn, true); // true = primary с бирюзовым дизайном
+        applyGlassmorphismStyle(playBtn, true, runningProp);
         // bind text to running state: PLAY <-> STOP
         if (runningProp != null) {
             playBtn.textProperty().bind(
@@ -264,7 +241,7 @@ public class InstanceView extends VBox {
             folderBtn.setGraphic(IconProvider.getIconByName(IconProvider.extractIconName(t("button.open.folder")), 16));
             folderBtn.getStyleClass().add("icon-" + IconProvider.extractIconName(t("button.open.folder")));
         }
-        applyGlassmorphismStyle(folderBtn, false); // false = вторичная с белой линией
+        applyGlassmorphismStyle(folderBtn, false, null);
         folderBtn.setOnAction(e -> openFolderAsync());
 
         actions.getChildren().addAll(playBtn, folderBtn);
@@ -273,7 +250,7 @@ public class InstanceView extends VBox {
         String instanceType = config.has("type") ? config.get("type").getAsString() : "Vanilla";
         if ("Fabric".equals(instanceType) || "Forge".equals(instanceType)) {
             Button modsBtn = createActionButton(t("button.mods"), false, "mods-btn");
-            applyGlassmorphismStyle(modsBtn, false); // false = вторичный стиль
+            applyGlassmorphismStyle(modsBtn, false, null); // false = вторичный стиль
             modsBtn.setOnAction(e -> openModsFolder());
             actions.getChildren().add(modsBtn);
         }
@@ -827,13 +804,15 @@ public class InstanceView extends VBox {
         return b;
     }
 
-    private void applyGlassmorphismStyle(Button button, boolean isPrimary) {
+    private void applyGlassmorphismStyle(Button button, boolean isPrimary, BooleanProperty runningProp) {
         // 1. Сбрасываем фон и настраиваем базовый вид через один вызов setStyle
         // Это гарантированно уберет "черноту" стандартной кнопки
         button.setStyle(
-                "-fx-background-color: transparent; " + // Убираем стандартную заливку
+                "-fx-background-color: transparent; " + // Не даём общему .button стилю окрасить вторичные кнопки
+                        "-fx-background-radius: 8; " +
                         "-fx-focus-color: transparent; " +      // Убираем рамку фокуса
                         "-fx-faint-focus-color: transparent; " +
+                        "-fx-effect: none; " +
                         "-fx-cursor: hand; " +
                         "-fx-text-fill: white; " +              // Цвет текста
                         "-fx-font-family: 'Segoe UI', sans-serif;"
@@ -844,15 +823,13 @@ public class InstanceView extends VBox {
 
         // 3. Настройка обводки (Border)
         if (isPrimary) {
-            // PLAY: мягкий бирюзовый контур
-            LinearGradient softGradient = new LinearGradient(
-                    0, 0, 1, 1, true, CycleMethod.NO_CYCLE,
-                    new Stop(0, Color.web("#00D4FF", 0.5)),
-                    new Stop(1, Color.web("#00D4FF", 0.1))
-            );
-            button.setBorder(new Border(new BorderStroke(
-                    softGradient, BorderStrokeStyle.SOLID, new CornerRadii(8), new BorderWidths(1.2)
-            )));
+            boolean running = runningProp != null && runningProp.get();
+            setPlayButtonBackground(button, false);
+            updatePlayButtonStyle(button, running, false);
+            if (runningProp != null) {
+                runningProp.addListener((observable, oldValue, newValue) ->
+                        updatePlayButtonStyle(button, newValue, button.isHover()));
+            }
         } else {
             // Обычные кнопки: тонкая белая линия
             button.setBorder(new Border(new BorderStroke(
@@ -861,10 +838,40 @@ public class InstanceView extends VBox {
             )));
         }
 
-        // 4. Hover эффект только через изменение прозрачности (Opacity)
-        // Это не меняет цвет фона, кнопка просто становится "тише"
-        button.setOnMouseEntered(e -> button.setOpacity(0.6));
-        button.setOnMouseExited(e -> button.setOpacity(1.0));
+        if (isPrimary) {
+            button.setOnMouseEntered(e -> {
+                setPlayButtonBackground(button, true);
+                updatePlayButtonStyle(button, runningProp != null && runningProp.get(), true);
+            });
+            button.setOnMouseExited(e -> {
+                setPlayButtonBackground(button, false);
+                updatePlayButtonStyle(button, runningProp != null && runningProp.get(), false);
+            });
+        } else {
+            button.setOnMouseEntered(e -> button.setOpacity(0.6));
+            button.setOnMouseExited(e -> button.setOpacity(1.0));
+        }
+    }
+
+    private void setPlayButtonBackground(Button button, boolean hovered) {
+        String background = hovered ? Themes.Colors.BG_TERTIARY : Themes.Colors.BG_PRIMARY;
+        button.setStyle(
+                "-fx-background-color: " + background + "; " +
+                        "-fx-background-radius: 8; " +
+                        "-fx-focus-color: transparent; " +
+                        "-fx-faint-focus-color: transparent; " +
+                        "-fx-effect: none; " +
+                        "-fx-cursor: hand; " +
+                        "-fx-text-fill: white; " +
+                        "-fx-font-family: 'Segoe UI', sans-serif;"
+        );
+    }
+
+    private void updatePlayButtonStyle(Button button, boolean running, boolean hovered) {
+        String stateColor = running ? Themes.Colors.ERROR_COLOR : Themes.Colors.SUCCESS_COLOR;
+        button.setBorder(new Border(new BorderStroke(
+                Color.web(stateColor, hovered ? 0.95 : 0.65),
+                BorderStrokeStyle.SOLID, new CornerRadii(8), new BorderWidths(1.2))));
     }
 
     private ImageView loadIcon(String iconPath, int size) {

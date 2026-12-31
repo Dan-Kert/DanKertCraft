@@ -81,6 +81,14 @@ public class Themes {
                 ".text-field:disabled, .text-area:disabled, .combo-box:disabled, .button:disabled, .check-box:disabled, .radio-button:disabled { -fx-opacity: 0.72; -fx-text-fill: " + Colors.TEXT_SECONDARY + "; } " +
                 ".check-box .text, .radio-button .text { -fx-fill: " + Colors.TEXT_PRIMARY + "; -fx-text-fill: " + Colors.TEXT_PRIMARY + "; } " +
                 ".combo-box .list-cell, .combo-box-popup .list-view, .combo-box-popup .list-cell, .tooltip, .context-menu, .menu-item .label { -fx-text-fill: " + Colors.TEXT_PRIMARY + "; -fx-background-color: " + Colors.BG_SECONDARY + "; } " +
+                ".instance-settings-menu { -fx-background-color: " + Colors.BG_PRIMARY + "; -fx-border-color: " + Colors.BORDER_COLOR + "; -fx-border-radius: 5; -fx-background-radius: 5; -fx-padding: 0; } " +
+                ".instance-settings-menu .menu-item { -fx-background-color: transparent; -fx-padding: 10 20; } " +
+                ".instance-settings-menu .menu-item .label { -fx-background-color: transparent; -fx-text-fill: " + Colors.TEXT_PRIMARY + "; -fx-font-size: 13px; } " +
+                ".instance-settings-menu .menu-item .graphic-container, .instance-settings-menu .menu-item .left-container { -fx-background-color: transparent; } " +
+                ".instance-settings-menu .menu-item:focused, .instance-settings-menu .menu-item:hover { -fx-background-color: " + Colors.BG_TERTIARY + "; } " +
+                ".instance-settings-menu .menu-item:focused .label, .instance-settings-menu .menu-item:hover .label { -fx-background-color: transparent; } " +
+                ".instance-settings-menu .danger-menu-item .label { -fx-text-fill: " + Colors.ERROR_COLOR + "; } " +
+                ".instance-settings-menu .separator .line { -fx-border-color: " + Colors.BORDER_COLOR + "; -fx-border-width: 1 0 0 0; } " +
                 ".hyperlink { -fx-text-fill: " + Colors.ACCENT_COLOR + "; } " +
 
                 ".button { " +

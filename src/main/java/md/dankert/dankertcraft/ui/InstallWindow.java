@@ -131,7 +131,6 @@ public class InstallWindow {
         errorLabel.setWrapText(true);
 
         installBtn.textProperty().bind(LanguageStrings.textProperty("button.install"));
-        installBtn.setGraphic(IconProvider.getIcon(IconProvider.ROCKET, 18));
         installBtn.setMaxWidth(Double.MAX_VALUE);
         installBtn.setMinHeight(45);
         installBtn.setAlignment(Pos.CENTER);
