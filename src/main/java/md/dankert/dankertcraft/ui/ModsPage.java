@@ -24,6 +24,7 @@ import javafx.stage.FileChooser;
 import javafx.util.Duration;
 import md.dankert.dankertcraft.core.InstallContext;
 import md.dankert.dankertcraft.mods.DependencyResolver;
+import md.dankert.dankertcraft.core.LoaderType;
 import md.dankert.dankertcraft.mods.ModrinthClient;
 import md.dankert.dankertcraft.mods.ModrinthClient.ModFile;
 import md.dankert.dankertcraft.mods.ModrinthClient.Project;
@@ -143,8 +144,8 @@ public final class ModsPage {
         File configFile = new File(instanceDir, "instance.json");
         this.configError = !configFile.isFile() || version.isBlank() ? LanguageStrings.get("mods.error.version") : null;
         this.gameVersion = version;
-        this.loader = "Fabric".equalsIgnoreCase(this.instanceType) ? "fabric"
-                : "Forge".equalsIgnoreCase(this.instanceType) ? "forge" : "";
+        LoaderType loaderType = LoaderType.fromCategory(this.instanceType);
+        this.loader = loaderType.modrinthId() == null ? "" : loaderType.modrinthId();
         this.resolver = new DependencyResolver(modsDir, client);
     }
 
@@ -158,7 +159,7 @@ public final class ModsPage {
                 else onBack.run();
             }
         });
-        if (!"Fabric".equalsIgnoreCase(instanceType) && !"Forge".equalsIgnoreCase(instanceType)) {
+        if (!LoaderType.fromCategory(instanceType).supportsMods()) {
             VBox empty = new VBox(12);
             empty.setAlignment(Pos.CENTER);
             Label message = new Label(LanguageStrings.get("mods.fabric.required"));

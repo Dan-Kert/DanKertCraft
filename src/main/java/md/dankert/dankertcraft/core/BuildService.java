@@ -294,18 +294,18 @@ public class BuildService {
                     String content = java.nio.file.Files.readString(configFile.toPath());
                     com.google.gson.JsonObject json = com.google.gson.JsonParser.parseString(content).getAsJsonObject();
                     String version = json.has("version") ? json.get("version").getAsString() : null;
-                    String type = json.has("type") ? json.get("type").getAsString() : "Vanilla";
+                    LoaderType loader = LoaderType.fromConfig(json, instanceDir.getName());
                     if (version != null) {
                         final String v = version;
-                        final String t = type;
+                        final LoaderType importedLoader = loader;
                         final String importedInstanceName = instanceDir.getName();
                         new Thread(() -> {
                             try {
                                 MinecraftInstaller installer = MinecraftInstaller.getInstance(workDir);
                                 installer.install(v, MinecraftInstaller.InstallType.VANILLA, null);
-                                if ("Fabric".equalsIgnoreCase(t)) {
-                                    FabricManager fm = new FabricManager(workDir);
-                                    fm.prepare(v, null, importedInstanceName);
+                                LoaderManager loaderManager = LoaderManagers.forType(importedLoader, workDir);
+                                if (loaderManager != null) {
+                                    loaderManager.prepare(v, null, importedInstanceName, installer.newContext(null));
                                 }
                                 LogService.info("[BuildService] Фоновые загрузки пакетов для " + v + " завершены (или инициированы)");
                             } catch (Exception ex) {

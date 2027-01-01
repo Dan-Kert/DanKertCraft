@@ -9,7 +9,7 @@ import java.util.List;
 public class ModAPI {
     public static List<ModrinthService.ModHit> searchMods(String query, String mcVersion) {
         try {
-            return ModrinthService.searchMods(query, mcVersion);
+            return ModrinthService.searchMods(query, mcVersion, md.dankert.dankertcraft.core.LoaderType.FABRIC.modrinthId());
         } catch (Exception e) {
             LogService.error("[ModAPI] Ошибка при поиске модов: " + e.getMessage(), e);
             return java.util.Collections.emptyList();
@@ -18,7 +18,8 @@ public class ModAPI {
 
     public static String getBestLink(String projectId, String mcVersion) {
         try {
-            return ModrinthService.getBestDownloadLink(projectId, mcVersion);
+            return ModrinthService.getBestDownloadLink(projectId, mcVersion,
+                    md.dankert.dankertcraft.core.LoaderType.FABRIC.modrinthId());
         } catch (Exception e) {
             LogService.error("[ModAPI] Ошибка получения ссылки: " + e.getMessage(), e);
             return null;

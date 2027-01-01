@@ -31,17 +31,17 @@ public final class ModrinthService {
         @Override public String toString() { return name + " (" + downloads + " скачиваний)"; }
     }
 
-    public static List<ModHit> searchMods(String query, String gameVersion) {
+    public static List<ModHit> searchMods(String query, String gameVersion, String loader) {
         try {
-            ModrinthClient.SearchPage page = CLIENT.search(query, gameVersion, "fabric", "relevance", 0, 20, null, true);
+            ModrinthClient.SearchPage page = CLIENT.search(query, gameVersion, loader, "relevance", 0, 20, null, true);
             List<ModHit> hits = new ArrayList<>();
             if (page != null && page.hits != null) for (ModrinthClient.SearchHit project : page.hits) hits.add(toHit(project));
             return hits;
         } catch (Exception ignored) { return new ArrayList<>(); }
     }
 
-    public static String getBestDownloadLink(String projectId, String gameVersion) {
-        return getLatestDownloadUrl(projectId, gameVersion, "fabric");
+    public static String getBestDownloadLink(String projectId, String gameVersion, String loader) {
+        return getLatestDownloadUrl(projectId, gameVersion, loader);
     }
 
     public static List<ModInfo> searchModsAdvanced(String query, String gameVersion, String loader) throws Exception {

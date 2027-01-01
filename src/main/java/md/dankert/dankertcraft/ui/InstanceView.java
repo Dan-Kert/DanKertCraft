@@ -41,6 +41,7 @@ import javafx.util.Duration;
 import javafx.scene.shape.Rectangle;
 import java.lang.management.ManagementFactory;
 import java.util.regex.Pattern;
+import md.dankert.dankertcraft.core.LoaderType;
 
 public class InstanceView extends VBox {
 
@@ -246,9 +247,9 @@ public class InstanceView extends VBox {
 
         actions.getChildren().addAll(playBtn, folderBtn);
 
-        // Кнопка МОДЫ для Fabric и Forge версий
+        // Кнопка модов доступна для загрузчиков с поддержкой модов.
         String instanceType = config.has("type") ? config.get("type").getAsString() : "Vanilla";
-        if ("Fabric".equals(instanceType) || "Forge".equals(instanceType)) {
+        if (LoaderType.fromCategory(instanceType).supportsMods()) {
             Button modsBtn = createActionButton(t("button.mods"), false, "mods-btn");
             applyGlassmorphismStyle(modsBtn, false, null); // false = вторичный стиль
             modsBtn.setOnAction(e -> openModsFolder());
