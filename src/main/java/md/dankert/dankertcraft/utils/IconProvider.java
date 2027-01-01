@@ -65,7 +65,7 @@ public class IconProvider {
 
     // Status icons
     public static final String CHECK = "status/check.png";
-    
+
     // Размеры иконок для UI элементов
     private static final int ICON_SIZE_SMALL = 14;
     private static final int ICON_SIZE_MEDIUM = 18;

@@ -21,23 +21,18 @@ public class Main {
 
             GlobalExceptionHandler.install();
             
-            LogService.info("═══════════════════════════════════════════════════════");
-            LogService.info("🎮 DanKertCraft Launcher запущен");
-            LogService.info("Версия: 1.0.0 | ОС: " + System.getProperty("os.name") + 
+            LogService.info("[Main] DanKertCraft Launcher запущен");
+            LogService.info("[Main] Версия: 1.0.0 | ОС: " + System.getProperty("os.name") +
                     " | Java: " + System.getProperty("java.version"));
-            LogService.info("Логи сохраняются в: " + logFile);
-            LogService.info("══════════════════════════════════════════════════════=");
+            LogService.info("[Main] Логи сохраняются в: " + logFile);
 
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-                LogService.info("══════════════════════════════════════════════════════=");
-                LogService.info("🛑 DanKertCraft Launcher завершается");
-                LogService.info("══════════════════════════════════════════════════════=");
+                LogService.info("[Main] DanKertCraft Launcher завершается");
                 LogService.flushAndClose();
             }, "ShutdownHook"));
             
         } catch (Exception e) {
-            System.err.println("❌ Ошибка инициализации логирования: " + e.getMessage());
-            try { LogService.error("Ошибка инициализации логирования: " + e.getMessage(), e); } catch (Exception ex) { System.err.println("Ошибка логирования: " + ex.getMessage()); }
+            LogService.error("[Main] Ошибка инициализации логирования: " + e.getMessage(), e);
         }
         
         Application.launch(LauncherUI.class, args);

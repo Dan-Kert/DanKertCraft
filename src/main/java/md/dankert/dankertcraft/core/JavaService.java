@@ -462,7 +462,7 @@ public class JavaService {
      * Восстановить критические библиотеки Java (перенесено из FallbackJavaResolver)
      */
     public static boolean ensureRequiredLibs(String javaLibDir) {
-        LogService.info("[JavaService] 🔍 Проверка критических файлов Java для " + SystemContext.getCurrentOS().name + "...");
+        LogService.info("[JavaService] Проверка критических файлов Java для " + SystemContext.getCurrentOS().name + "...");
         List<String> requiredLibs = SystemContext.getJavaRequiredLibraries();
         boolean allLibsFound = true;
 
@@ -489,7 +489,7 @@ public class JavaService {
         // Первый вариант: ищем в стандартном месте (Java 17)
         File lib = new File(libDir, libName);
         if (lib.exists()) {
-            LogService.info("[JavaService] ✓ " + libName + " найден в lib/");
+            LogService.info("[JavaService] " + libName + " найден в lib/");
             return true;
         }
 
@@ -506,13 +506,13 @@ public class JavaService {
         for (String path : possiblePaths) {
             File candidate = new File(javaLibDir, path);
             if (candidate.exists()) {
-                LogService.info("[JavaService] ✓ " + libName + " найден в: " + path);
+                LogService.info("[JavaService] " + libName + " найден в: " + path);
                 return true;
             }
         }
 
         // Библиотека не найдена ни в одном из ожидаемых мест
-        LogService.error("[JavaService] ✗ КРИТИЧЕСКАЯ ОШИБКА: " + libName + " НЕ НАЙДЕН в скачанной JRE!");
+        LogService.error("[JavaService] Критическая ошибка: " + libName + " не найден в скачанной JRE");
         LogService.error("[JavaService]    Базовая папка: " + libDir.getAbsolutePath());
         LogService.error("[JavaService]    Проверены пути:");
         for (String path : possiblePaths) {
@@ -526,15 +526,13 @@ public class JavaService {
         return false;
     }
 
-    // УДАЛЕНО getCommonLibraryPaths - копирование файлов из системной Java вызывает крах!
-
     private static boolean ensureConfig(String javaLibDir, String configName) {
         File libDir = new File(javaLibDir);
         
         // Первый вариант: ищем в стандартном месте (Java 17)
         File configFile = new File(libDir, configName);
         if (configFile.exists()) {
-            LogService.info("[JavaService] ✓ " + configName + " присутствует");
+            LogService.info("[JavaService] " + configName + " присутствует");
             return true;
         }
 
@@ -551,13 +549,13 @@ public class JavaService {
         for (String path : possiblePaths) {
             File candidate = new File(libDir, path);
             if (candidate.exists()) {
-                LogService.info("[JavaService] ✓ " + configName + " найден в: " + path);
+                LogService.info("[JavaService] " + configName + " найден в: " + path);
                 return true;
             }
         }
 
         // Конфиг не найден - это критическая ошибка
-        LogService.error("[JavaService] ✗ КРИТИЧЕСКАЯ ОШИБКА: " + configName + " НЕ НАЙДЕН в скачанной JRE!");
+        LogService.error("[JavaService] Критическая ошибка: " + configName + " не найден в скачанной JRE");
         LogService.error("[JavaService]    Базовая папка: " + libDir.getAbsolutePath());
         LogService.error("[JavaService]    Проверены пути:");
         for (String path : possiblePaths) {

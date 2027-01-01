@@ -9,7 +9,6 @@ import javafx.animation.Interpolator;
 import javafx.animation.ParallelTransition;
 import javafx.animation.TranslateTransition;
 import javafx.application.Platform;
-import javafx.concurrent.Task;
 import javafx.concurrent.WorkerStateEvent;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -782,7 +781,7 @@ public final class ModsPage {
     private DependencyResolver.Resolution previewDependencies(String projectId, Version version) {
         try { return resolver.resolve(projectId, version.id, gameVersion, loader); }
         catch (Exception error) {
-            md.dankert.dankertcraft.utils.LogService.warn("Could not preview dependencies for " + projectId, error);
+            md.dankert.dankertcraft.utils.LogService.warn("[ModsPage] Не удалось показать зависимости для " + projectId, error);
             return new DependencyResolver.Resolution();
         }
     }
@@ -873,7 +872,7 @@ public final class ModsPage {
         try {
             return new MarkdownRenderer(this::imageNode, this::openExternal).render(markdown, baseUrl);
         } catch (RuntimeException error) {
-            md.dankert.dankertcraft.utils.LogService.warn("Could not render Modrinth project description: "
+            md.dankert.dankertcraft.utils.LogService.warn("[ModsPage] Не удалось отобразить описание проекта Modrinth: "
                     + error.getClass().getName() + ": " + String.valueOf(error.getMessage()).replaceAll("[\\r\\n]+", " "));
             VBox fallback = new VBox(8);
             Label message = new Label("Не удалось отобразить описание");
@@ -935,7 +934,7 @@ public final class ModsPage {
         Long previous = recentExternalLinks.put(address, now);
         recentExternalLinks.entrySet().removeIf(entry -> now - entry.getValue() > 5_000);
         if (previous != null && now - previous < 500) {
-            md.dankert.dankertcraft.utils.LogService.info("Ignored duplicate external link activation: " + address);
+            md.dankert.dankertcraft.utils.LogService.info("[ModsPage] Повторное открытие внешней ссылки пропущено: " + address);
             return;
         }
         ExternalLink.open(launcher.getHostServices(), address, () -> showMessage(LanguageStrings.get("link.copied"), false));
@@ -1238,7 +1237,7 @@ public final class ModsPage {
                 Files.deleteIfExists(new File(modsDir, item.filename).toPath());
                 resolver.removeInstalled(item.project_id);
             } catch (IOException error) {
-                md.dankert.dankertcraft.utils.LogService.warn("Could not remove orphaned dependency " + item.filename, error);
+                md.dankert.dankertcraft.utils.LogService.warn("[ModsPage] Не удалось удалить осиротевшую зависимость " + item.filename, error);
             }
         }
         loadInstalledMods();

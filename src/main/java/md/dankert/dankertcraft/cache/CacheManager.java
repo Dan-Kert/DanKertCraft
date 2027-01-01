@@ -191,10 +191,10 @@ public class CacheManager {
             Files.move(tempFile.toPath(), versionsFile.toPath(), 
                 StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             
-            LogService.info("[Cache] ✅ Версии успешно сохранены в кэш (" + versions.size() + " шт)");
+            LogService.info("[Cache] Версии успешно сохранены в кэш (" + versions.size() + " шт)");
             return true;
         } catch (Exception e) {
-            LogService.error("[Cache] ❌ Ошибка при сохранении кэша версий", e);
+            LogService.error("[Cache] Ошибка при сохранении кэша версий", e);
             return false;
         }
     }
@@ -235,7 +235,7 @@ public class CacheManager {
             File[] files = cacheDir.listFiles();
             // ФАЗА 2: NPE защита - listFiles() может вернуть null
             if (files == null) {
-                LogService.error("[Cache] ⚠️  listFiles() вернула null для " + cacheDir.getAbsolutePath());
+                LogService.error("[Cache] listFiles() вернула null для " + cacheDir.getAbsolutePath());
                 return;
             }
             
@@ -275,7 +275,7 @@ public class CacheManager {
                 }
             }
             
-            LogService.info("[Cache] ✅ Весь кэш полностью очищен");
+            LogService.info("[Cache] Весь кэш полностью очищен");
         } catch (Exception e) {
             LogService.error("[Cache] Ошибка при полной очистке кэша: " + e.getMessage());
         }

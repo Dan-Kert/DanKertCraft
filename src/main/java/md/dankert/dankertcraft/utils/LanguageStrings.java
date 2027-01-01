@@ -1023,7 +1023,7 @@ public class LanguageStrings {
         if (translated != null) return translated;
         translated = translations.get(ConfigManager.LANGUAGE_ENGLISH).get(key);
         if (translated != null) return translated;
-        if (missingKeysLogged.add(key)) LogService.warn("Missing translation key: " + key);
+        if (missingKeysLogged.add(key)) LogService.warn("[LanguageStrings] Отсутствует ключ перевода: " + key);
         return key;
     }
 

@@ -68,7 +68,7 @@ public class LauncherUI extends Application {
             try {
                 SystemContext.setAutorun(true);
             } catch (Exception e) {
-                LogService.error("Failed to apply autorun setting on startup", e);
+                LogService.error("[LauncherUI] Не удалось применить автозапуск при старте", e);
             }
         }
 
@@ -202,7 +202,7 @@ public class LauncherUI extends Application {
                         LogService.warn("[LauncherUI] Не удалось прочитать настройки сборки: " + configError.getMessage());
                     }
 
-                    LogService.info("[LauncherUI] Запуск сборки " + instanceName + " — RAM: " + launchRam + ", ник: " + currentUsername);
+                    LogService.info("[LauncherUI] Запуск сборки " + instanceName + ": RAM " + launchRam + ", ник " + currentUsername);
 
                     GameLauncher launcher = new GameLauncher(workDir);
                     java.util.concurrent.atomic.AtomicBoolean fabricIncompatibility = new java.util.concurrent.atomic.AtomicBoolean();
@@ -448,7 +448,6 @@ public class LauncherUI extends Application {
                     }
                 }
             }
-            // updateRecentList(); // Удалено: показываем только все сборки
             if (sidebar != null) sidebar.refresh();
         });
     }

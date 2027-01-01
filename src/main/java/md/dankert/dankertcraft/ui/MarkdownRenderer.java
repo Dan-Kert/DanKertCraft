@@ -79,7 +79,7 @@ public final class MarkdownRenderer {
             result.getStyleClass().add("mods-markdown");
             if (source == null || source.isBlank()) return result;
             String bounded = source.length() > MAX_INPUT_LENGTH ? source.substring(0, MAX_INPUT_LENGTH) : source;
-            if (source.length() > MAX_INPUT_LENGTH) LogService.warn("Modrinth description truncated at input limit");
+            if (source.length() > MAX_INPUT_LENGTH) LogService.warn("[MarkdownRenderer] Описание Modrinth обрезано по лимиту входных данных");
             String html = HTML.render(PARSER.parse(bounded));
             String safeBase = validBase(baseUrl);
             Document document = Jsoup.parseBodyFragment(html, safeBase);
@@ -87,7 +87,7 @@ public final class MarkdownRenderer {
             Document safe = new Cleaner(SAFE).clean(document);
             Counter counter = new Counter();
             renderBlocks(safe.body(), result, safeBase, 0, counter);
-            if (counter.limited) LogService.warn("Modrinth description DOM limit reached");
+            if (counter.limited) LogService.warn("[MarkdownRenderer] Достигнут лимит DOM для описания Modrinth");
             return result;
         } catch (RuntimeException error) {
             warnOnce(new Counter(), error);
@@ -279,7 +279,7 @@ public final class MarkdownRenderer {
 
     private static void warnOnce(Counter counter, RuntimeException error) {
         String cause = error.getClass().getName() + ": " + String.valueOf(error.getMessage()).replaceAll("[\\r\\n]+", " ");
-        if (counter.warnedCauses.add(cause)) LogService.warn("Could not render Modrinth description block: " + cause);
+        if (counter.warnedCauses.add(cause)) LogService.warn("[MarkdownRenderer] Не удалось отобразить блок описания Modrinth: " + cause);
     }
 
     private GridPane renderTable(Element table, String baseUrl, int depth, Counter counter) {

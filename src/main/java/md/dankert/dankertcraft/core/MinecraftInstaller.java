@@ -57,14 +57,14 @@ public class MinecraftInstaller {
         else if (os.contains("mac")) this.osFamily = "osx";
         else this.osFamily = "linux";
         
-        LogService.info("[MinecraftInstaller] 🎮 Инициализация для платформы: " + osFamily + 
-                   " (" + System.getProperty("os.name") + ")");
+        LogService.info("[MinecraftInstaller] Инициализация для платформы: " + osFamily
+                   + " (" + System.getProperty("os.name") + ")");
     }
 
     public static synchronized MinecraftInstaller getInstance(String workDir) {
         if (instance == null) {
             instance = new MinecraftInstaller(workDir);
-            LogService.info("[MinecraftInstaller] ✅ Singleton создан");
+            LogService.info("[MinecraftInstaller] Singleton создан");
         }
         return instance;
     }
@@ -165,9 +165,9 @@ public class MinecraftInstaller {
             if (configMgr.isCacheVersions() && !entries.isEmpty()) {
                 boolean saved = cacheMgr.saveVersionsToCache(entries);
                 if (saved) {
-                    LogService.info("[MinecraftInstaller] ✅ Версии кэшированы успешно");
+                    LogService.info("[MinecraftInstaller] Версии кэшированы успешно");
                 } else {
-                    LogService.warn("[MinecraftInstaller] ⚠️ Не удалось сохранить версии в кэш");
+                    LogService.warn("[MinecraftInstaller] Не удалось сохранить версии в кэш");
                 }
             }
             
@@ -209,7 +209,7 @@ public class MinecraftInstaller {
                                String instanceName, InstallContext context) throws IOException {
         final InstallContext operation = context == null ? newContext(listener) : context;
         operation.setListener(listener);
-        LogService.info("[MinecraftInstaller] 📥 Начало установки " + type + " Minecraft " + version);
+        LogService.info("[MinecraftInstaller] Начало установки " + type + " Minecraft " + version);
 
         VersionData data;
         try {
@@ -221,7 +221,7 @@ public class MinecraftInstaller {
         if (operation.isCancelled()) throw new java.util.concurrent.CancellationException("Установка отменена");
 
         if (type == InstallType.FABRIC) {
-            LogService.info("[MinecraftInstaller] 🧵 Установка Fabric профиля для версии " + version);
+            LogService.info("[MinecraftInstaller] Установка Fabric профиля для версии " + version);
             FabricManager fm = new FabricManager(workDir);
             try {
                 fm.prepare(version, null, instanceName, operation);
@@ -268,7 +268,7 @@ public class MinecraftInstaller {
         String jsonPath = versionDir + File.separator + version + ".json";
         String jarPath = versionDir + File.separator + version + ".jar";
 
-        LogService.info("[MinecraftInstaller] 📡 Загрузка манифеста версий...");
+        LogService.info("[MinecraftInstaller] Загрузка манифеста версий...");
         String manifestJson = NetworkService.downloadToString(MANIFEST_URL, context);
         VersionData.Manifest manifest = gson.fromJson(manifestJson, VersionData.Manifest.class);
 
@@ -279,12 +279,12 @@ public class MinecraftInstaller {
                 .filter(v -> v.id.equals(version))
                 .findFirst()
                 .orElseThrow(() -> {
-                    LogService.error("[MinecraftInstaller] ❌ Версия не найдена: " + version);
+                    LogService.error("[MinecraftInstaller] Версия не найдена: " + version);
                     return new RuntimeException(LanguageStrings.get("error.version.not.found") + " " + version);
                 });
 
         new File(versionDir).mkdirs();
-        LogService.info("[MinecraftInstaller] 📁 Директория версии: " + versionDir);
+        LogService.info("[MinecraftInstaller] Директория версии: " + versionDir);
 
         VersionData data = loadValidatedVersionJson(selected, version, jsonPath, context);
 
@@ -300,26 +300,26 @@ public class MinecraftInstaller {
         if (data.downloads != null && data.downloads.client != null) {
             File jarFile = new File(jarPath);
             if (needsUpdate(jarFile, data.downloads.client.sha1)) {
-                LogService.info("[MinecraftInstaller] 📥 Загрузка JAR клиента (" + 
-                           formatFileSize(data.downloads.client.size) + ")...");
+                LogService.info("[MinecraftInstaller] Загрузка JAR клиента ("
+                           + formatFileSize(data.downloads.client.size) + ")...");
                 NetworkService.downloadFile(data.downloads.client.url, jarPath, data.downloads.client.sha1,
                     null, context);
-                LogService.info("[MinecraftInstaller] ✅ JAR загружен");
+                LogService.info("[MinecraftInstaller] JAR загружен");
             } else {
-                LogService.info("[MinecraftInstaller] ✓ JAR клиента уже есть");
+                LogService.info("[MinecraftInstaller] JAR клиента уже есть");
             }
         }
 
         // Скачиваем библиотеки и ассеты
-        LogService.debug("[MinecraftInstaller] 📦 Загрузка библиотек...");
+        LogService.debug("[MinecraftInstaller] Загрузка библиотек...");
         downloadLibraries(data, context);
         
         if (data.assetIndex != null) {
-            LogService.debug("[MinecraftInstaller] 🎨 Загрузка ассетов (индекс: " + data.assetIndex.id + ")...");
+            LogService.debug("[MinecraftInstaller] Загрузка ассетов (индекс: " + data.assetIndex.id + ")...");
             downloadAssets(data.assetIndex, context);
         }
         
-        LogService.info("[MinecraftInstaller] ✅ Установка Minecraft " + version + " завершена");
+        LogService.info("[MinecraftInstaller] Установка Minecraft " + version + " завершена");
         return data;
     }
 
@@ -329,7 +329,7 @@ public class MinecraftInstaller {
         if (jsonFile.isFile()) {
             try {
                 VersionData cached = parseAndValidateVersionJson(jsonFile, selected, version);
-                LogService.info("[MinecraftInstaller] ✓ JSON версии прошёл проверку: " + version);
+                LogService.info("[MinecraftInstaller] JSON версии прошёл проверку: " + version);
                 return cached;
             } catch (IOException invalidCache) {
                 LogService.warn("[MinecraftInstaller] Кеш JSON версии повреждён, будет скачан заново: "
@@ -342,7 +342,7 @@ public class MinecraftInstaller {
         for (int attempt = 1; attempt <= 2; attempt++) {
             if (context.isCancelled()) throw new java.util.concurrent.CancellationException("Установка отменена");
             try {
-                LogService.info("[MinecraftInstaller] 📥 Загрузка JSON версии " + version
+                LogService.info("[MinecraftInstaller] Загрузка JSON версии " + version
                         + " (попытка " + attempt + "/2)");
                 NetworkService.downloadFile(selected.url, jsonPath, selected.sha1, null, context);
                 return parseAndValidateVersionJson(jsonFile, selected, version);
@@ -445,8 +445,6 @@ public class MinecraftInstaller {
         waitForFinish(executor, LanguageStrings.get("progress.waiting.libs"), context);
         long seconds = (System.currentTimeMillis() - startedAt) / 1000;
         int completed = currentFile[0];
-        printConsoleProgress("Библиотеки", completedFiles[0], totalFilesCopy, startedAt);
-        System.out.println();
         LogService.info("[MinecraftInstaller] Итог загрузки библиотек: ок=" + completed
                 + ", ошибок=" + failedDownloads.get() + ", " + seconds + " с");
         if (!context.isCancelled() && failedDownloads.get() > 0) {
@@ -685,8 +683,6 @@ public class MinecraftInstaller {
 
         waitForFinish(executor, LanguageStrings.get("progress.waiting.assets"), context);
         long seconds = (System.currentTimeMillis() - startedAt) / 1000;
-        printConsoleProgress("Ассеты", completedAssets[0], totalAssets, startedAt);
-        System.out.println();
         LogService.info("[MinecraftInstaller] Итог загрузки ассетов: ок=" + currentAsset[0]
                 + ", ошибок=" + errors.get() + ", " + seconds + " с");
         if (!context.isCancelled()) {
@@ -704,13 +700,13 @@ public class MinecraftInstaller {
 
     private String setupJavaRuntime(String mcVersion, ProgressListener listener, InstallContext context) throws IOException {
         int requiredVer = getRequiredJavaVersion(mcVersion);
-        LogService.info("[MinecraftInstaller] 🔍 Требуется Java " + requiredVer + " для Minecraft " + mcVersion);
+        LogService.info("[MinecraftInstaller] Требуется Java " + requiredVer + " для Minecraft " + mcVersion);
 
         try {
             JavaService javaService = new JavaService(workDir);
             return javaService.installJavaRuntime(requiredVer, listener, context);
         } catch (Exception e) {
-            LogService.error("[MinecraftInstaller] ❌ Ошибка при установке Java: " + e.getMessage(), e);
+            LogService.error("[MinecraftInstaller] Ошибка при установке Java: " + e.getMessage(), e);
             throw new IOException("Не удалось установить Java " + requiredVer + ": " + e.getMessage(), e);
         }
     }
@@ -726,7 +722,7 @@ public class MinecraftInstaller {
         }
 
         if (javaVersion.equalsIgnoreCase("System")) {
-            LogService.info("[MinecraftInstaller] 🔧 Используется системная Java по явному выбору пользователя");
+            LogService.info("[MinecraftInstaller] Используется системная Java по явному выбору пользователя");
             return "java";
         }
 
@@ -736,7 +732,7 @@ public class MinecraftInstaller {
                 return setupJavaRuntime(mcVersion, listener, context);
             }
             int version = Integer.parseInt(digits);
-            LogService.info("[MinecraftInstaller] 🔍 Установка явно указанной Java " + version);
+            LogService.info("[MinecraftInstaller] Установка явно указанной Java " + version);
             JavaService javaService = new JavaService(workDir);
             return javaService.installJavaRuntime(version, listener, context);
         } catch (NumberFormatException nfe) {
@@ -744,7 +740,7 @@ public class MinecraftInstaller {
         } catch (Exception e) {
             String digits = javaVersion.replaceAll("[^0-9]", "");
             int version = digits.isEmpty() ? getRequiredJavaVersion(mcVersion) : Integer.parseInt(digits);
-            LogService.error("[MinecraftInstaller] ❌ Ошибка при установке Java " + version + ": " + e.getMessage(), e);
+            LogService.error("[MinecraftInstaller] Ошибка при установке Java " + version + ": " + e.getMessage(), e);
             throw new IOException("Не удалось установить Java " + version + ": " + e.getMessage(), e);
         }
     }
@@ -1052,6 +1048,7 @@ public class MinecraftInstaller {
         StringBuilder bar = new StringBuilder(width);
         for (int i = 0; i < width; i++) bar.append(i < filled ? '#' : '-');
         System.out.print("\r" + stage + " " + current + "/" + total + " [" + bar + "] " + elapsed + " с");
+        if (total > 0 && current >= total) System.out.println();
         System.out.flush();
     }
 

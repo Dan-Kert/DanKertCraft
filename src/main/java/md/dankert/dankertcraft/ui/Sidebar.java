@@ -161,7 +161,7 @@ public class Sidebar extends VBox {
         }
         iv.setImage(img);
     } catch (Exception e) {
-        LogService.error("Ошибка Sidebar (иконка: " + iconPath + "): " + e.getMessage());
+        LogService.error("[Sidebar] Ошибка загрузки иконки " + iconPath + ": " + e.getMessage());
     }
 
     btn.setGraphic(iv);
@@ -216,7 +216,7 @@ public class Sidebar extends VBox {
                     if (!key.reset()) break;
                 }
             } catch (Exception e) {
-                LogService.error("Sidebar Watcher error: " + e.getMessage());
+                LogService.error("[Sidebar] Ошибка наблюдателя: " + e.getMessage());
             }
         });
         watcherThread.setDaemon(true);

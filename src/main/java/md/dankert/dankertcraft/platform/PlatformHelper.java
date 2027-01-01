@@ -48,7 +48,7 @@ public class PlatformHelper {
             return OS.LINUX;
         } else {
             // Fallback на Linux для неизвестных Unix-подобных систем
-            LogService.error("[PlatformHelper] ⚠️  Неизвестная ОС: " + osName + ", используем Linux");
+            LogService.error("[PlatformHelper] Неизвестная ОС: " + osName + ", используется Linux");
             return OS.LINUX;
         }
     }

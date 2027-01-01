@@ -31,7 +31,7 @@ public final class ExternalLink {
                         if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
                             Desktop.getDesktop().browse(uri); opened = true;
                         }
-                    } catch (Exception error) { LogService.warn("Could not open or validate external link: " + value, error); }
+                    } catch (Exception error) { LogService.warn("[ExternalLink] Не удалось открыть или проверить внешнюю ссылку: " + value, error); }
                 }
                 if (!opened) opened = runOsCommand(uri);
                 if (!opened) {

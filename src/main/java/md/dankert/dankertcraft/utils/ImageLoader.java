@@ -12,7 +12,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.file.Files;
@@ -223,7 +222,7 @@ public final class ImageLoader {
             if (warnedUrls.containsKey(url)) return;
             warnedUrls.put(url, Boolean.TRUE);
         }
-        LogService.warn("Could not load image " + url + ": " + error.getMessage());
+        LogService.warn("[ImageLoader] Не удалось загрузить изображение " + url + ": " + error.getMessage());
     }
 
     private static long parseRetryAfter(String value) {

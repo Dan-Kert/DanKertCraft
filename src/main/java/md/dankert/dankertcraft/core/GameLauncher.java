@@ -318,12 +318,12 @@ public class GameLauncher {
         boolean isWindows = osName.contains("win");
         boolean is32bit = osArch.contains("x86") && !osArch.contains("x86_64");
         
-        LogService.info("[GameLauncher] 🖥️ Платформа: " + (isWindows ? "Windows" : "Unix-подобная") + " (" + osArch + ")");
+        LogService.info("[GameLauncher] Платформа: " + (isWindows ? "Windows" : "Unix-подобная") + " (" + osArch + ")");
         MemorySetting memory = limitMemoryToAvailable(parseMemorySetting(ram));
-        LogService.info("[GameLauncher] Параметры запуска — RAM: " + memory.xmxArgument.substring("-Xmx".length()) + ", ник: " + username);
+        LogService.info("[GameLauncher] Параметры запуска: RAM " + memory.xmxArgument.substring("-Xmx".length()) + ", ник " + username);
         
         if (is32bit) {
-            LogService.warn("[GameLauncher] ⚠️ 32-bit система обнаружена! Рекомендуется 64-bit Java для лучшей производительности");
+            LogService.warn("[GameLauncher] 32-bit система обнаружена: рекомендуется 64-bit Java для лучшей производительности");
         }
         
         // 1. ПУТИ СБОРКИ
@@ -339,7 +339,7 @@ public class GameLauncher {
             instanceJson = InstanceConfigHelper.loadInstanceConfig(workDir, instanceName);
             mcVersion = InstanceConfigHelper.getGameVersion(instanceJson);
             javaVersion = InstanceConfigHelper.getJavaVersion(instanceJson);
-            LogService.info("[GameLauncher] 🔧 Версия Java из конфига: " + javaVersion);
+            LogService.info("[GameLauncher] Версия Java из конфига: " + javaVersion);
         } else {
             mcVersion = instanceName.split("-")[0];
         }
@@ -473,7 +473,7 @@ public class GameLauncher {
                 throw new Exception("Нужна Java " + requiredJavaVersion + ", в системе Java "
                         + launchJavaMajor + ". Выберите Auto");
             }
-            LogService.info("[GameLauncher] ✅ Используется системная Java по явному выбору пользователя");
+            LogService.info("[GameLauncher] Используется системная Java по явному выбору пользователя");
         } else {
             String executableName = isWindows ? "java.exe" : "java";
             File runtimeDir = new File(workDir, "runtime/java" + selectedJavaVersion);
@@ -487,7 +487,7 @@ public class GameLauncher {
             }
             verifyAndMarkExistingJava(javaBin, marker, selectedJavaVersion);
             javaExec = validateAndNormalizeJavaPath(javaBin.getAbsolutePath(), isWindows);
-            LogService.info("[GameLauncher] ✅ Java валидирована: " + javaExec);
+            LogService.info("[GameLauncher] Java валидирована: " + javaExec);
 
             // Для старых версий Java 8 нужна только при автоподборе; явный выбор пользователя сохраняется.
             if ((mcVersion.startsWith("1.0") || mcVersion.startsWith("a") || mcVersion.startsWith("b") || mcVersion.startsWith("c"))
@@ -497,7 +497,7 @@ public class GameLauncher {
                 File java8Marker = new File(java8Dir, ".installed-ok");
                 if (java8Bin.isFile() && java8Bin.canExecute()) {
                     verifyAndMarkExistingJava(java8Bin, java8Marker, 8);
-                    LogService.info("[GameLauncher] 🔧 Принудительно используем Java 8 для " + mcVersion + ": " + java8Bin.getAbsolutePath());
+                    LogService.info("[GameLauncher] Принудительно используем Java 8 для " + mcVersion + ": " + java8Bin.getAbsolutePath());
                     javaExec = java8Bin.getAbsolutePath();
                 } else {
                     Files.deleteIfExists(java8Marker.toPath());
@@ -713,18 +713,16 @@ public class GameLauncher {
         pb.redirectErrorStream(true);
 
         // Логирование команды запуска
-        LogService.info("[GameLauncher] ═══════════════════════════════════════════════════════");
-        LogService.info("[GameLauncher] 📋 КОМАНДА ЗАПУСКА:");
+        LogService.info("[GameLauncher] Команда запуска");
         for (int i = 0; i < cmd.size(); i++) {
             if ("-cp".equals(cmd.get(i)) && i + 1 < cmd.size()) {
-                LogService.info("[GameLauncher]   [" + i + "] -cp");
-                LogService.info("[GameLauncher]   Classpath: " + fullClasspath.size() + " элементов");
+                LogService.info("[GameLauncher] Аргумент " + i + ": -cp");
+                LogService.info("[GameLauncher] Classpath: " + fullClasspath.size() + " элементов");
                 i++;
             } else {
-                LogService.info("[GameLauncher]   [" + i + "] " + cmd.get(i));
+                LogService.info("[GameLauncher] Аргумент " + i + ": " + cmd.get(i));
             }
         }
-        LogService.info("[GameLauncher] ═══════════════════════════════════════════════════════");
 
         // Не печатаем длинный classpath; отсутствующие элементы перечисляем отдельно.
         for (String cp : fullClasspath) {
@@ -735,16 +733,12 @@ public class GameLauncher {
         }
 
         // Логирование переменных окружения
-        LogService.info("[GameLauncher] 🔧 ПЕРЕМЕННЫЕ ОКРУЖЕНИЯ:");
-        LogService.info("[GameLauncher]   Java версия: " + System.getProperty("java.version"));
-        LogService.info("[GameLauncher]   Java путь: " + System.getProperty("java.home"));
-        LogService.info("[GameLauncher]   ОС: " + System.getProperty("os.name"));
-        LogService.info("[GameLauncher]   Архитектура: " + System.getProperty("os.arch"));
+        LogService.info("[GameLauncher] Переменные окружения");
+        LogService.info("[GameLauncher] Java версия: " + System.getProperty("java.version"));
+        LogService.info("[GameLauncher] Java путь: " + System.getProperty("java.home"));
+        LogService.info("[GameLauncher] ОС: " + System.getProperty("os.name"));
+        LogService.info("[GameLauncher] Архитектура: " + System.getProperty("os.arch"));
 
-
-        // Диагностика отключена - все ошибки будут видны в выводе процесса
-        // Убрали: pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
-        // Убрали: pb.redirectError(ProcessBuilder.Redirect.INHERIT);
 
         // Формируем переменные окружения для Unix-подобных систем
         if (!System.getProperty("os.name").toLowerCase().contains("win")) {
@@ -757,24 +751,22 @@ public class GameLauncher {
                 fullLibs += File.pathSeparator + inheritedLibPath;
             }
             pb.environment().put(libEnvKey, fullLibs);
-            LogService.info("[GameLauncher] 📦 " + libEnvKey + ": " + fullLibs);
+            LogService.info("[GameLauncher] " + libEnvKey + ": " + fullLibs);
 
             String alsDrivers = ConfigManager.getInstance().getStringSetting("alsoft_drivers", "").trim();
             if (!alsDrivers.isEmpty()) {
                 pb.environment().put("ALSOFT_DRIVERS", alsDrivers);
-                LogService.info("[GameLauncher] 🔊 ALSOFT_DRIVERS: " + alsDrivers);
+                LogService.info("[GameLauncher] ALSOFT_DRIVERS: " + alsDrivers);
             }
             String mesaOverride = ConfigManager.getInstance().getStringSetting("mesa_gl_override", "").trim();
             if (!mesaOverride.isEmpty()) {
                 pb.environment().put("MESA_GL_VERSION_OVERRIDE", mesaOverride);
-                LogService.info("[GameLauncher] 🎮 MESA_GL_VERSION_OVERRIDE: " + mesaOverride);
+                LogService.info("[GameLauncher] MESA_GL_VERSION_OVERRIDE: " + mesaOverride);
             }
         }
 
         if (listener != null) listener.onProgress("Игра запускается!", 100, 100, 0);
-        LogService.info("[GameLauncher] ═══════════════════════════════════════════════════════");
-        LogService.info("[Launcher] Запуск игры...");
-        LogService.info("[GameLauncher] ═══════════════════════════════════════════════════════");
+        LogService.info("[GameLauncher] Запуск игры");
         
         // Ensure default icons exist in the instance directory to avoid ImageIO errors
         try {
@@ -789,7 +781,7 @@ public class GameLauncher {
             }
             Process gameProcess = pb.start();
             
-            LogService.info("[GameLauncher] ✅ Процесс Java запущен успешно (PID: " + gameProcess.pid() + ")");
+            LogService.info("[GameLauncher] Процесс Java запущен успешно (PID: " + gameProcess.pid() + ")");
             
             // Увеличиваем счетчик запусков
             updateLaunchStats(instanceName);
@@ -828,7 +820,7 @@ public class GameLauncher {
                     gameProcess.waitFor();
                     long playtimeSeconds = (System.nanoTime() - startTime) / 1_000_000_000L;
                     updatePlaytime(instanceName, playtimeSeconds);
-                    LogService.info("[GameLauncher] ✅ Время игры успешно сохранено: " + playtimeSeconds + " секунд");
+                    LogService.info("[GameLauncher] Время игры сохранено: " + playtimeSeconds + " секунд");
                 } catch (InterruptedException e) {
                     LogService.error("[GameLauncher] Ошибка отслеживания времени: " + e.getMessage());
                     Thread.currentThread().interrupt();
@@ -843,7 +835,7 @@ public class GameLauncher {
             // CreateProcess error=193 - файл не является приложением Win32
             if (e.getMessage() != null && (e.getMessage().contains("CreateProcess error=193") || 
                                           e.getMessage().contains("cannot run program"))) {
-                LogService.error("[GameLauncher] ❌ ОШИБКА ЗАПУСКА (CreateProcess error=193)");
+                LogService.error("[GameLauncher] Ошибка запуска (CreateProcess error=193)");
                 LogService.error("[GameLauncher] Java путь: " + javaExec);
                 LogService.error("[GameLauncher] ОС: " + System.getProperty("os.name"));
                 LogService.error("[GameLauncher] Архитектура: " + System.getProperty("os.arch"));
@@ -856,11 +848,11 @@ public class GameLauncher {
                 LogService.error("[GameLauncher] ");
                 LogService.error("[GameLauncher] Причина: " + e.getMessage());
             } else {
-                LogService.error("[GameLauncher] ⚠️ КРИТИЧЕСКАЯ ОШИБКА ЗАПУСКА ИГРЫ: " + e.getMessage(), e);
+                LogService.error("[GameLauncher] Критическая ошибка запуска игры: " + e.getMessage(), e);
             }
             throw e;
         } catch (Exception e) {
-            LogService.error("[GameLauncher] ⚠️ КРИТИЧЕСКАЯ ОШИБКА ЗАПУСКА ИГРЫ: " + e.getMessage(), e);
+            LogService.error("[GameLauncher] Критическая ошибка запуска игры: " + e.getMessage(), e);
             throw e;
         }
     }
@@ -972,7 +964,7 @@ public class GameLauncher {
                 absolutePath = absolutePath.replace("/", "\\");
             }
             
-            LogService.info("[GameLauncher] ✓ Java валидна: " + absolutePath + " (" + javaFile.length() + " bytes)");
+            LogService.info("[GameLauncher] Java валидна: " + absolutePath + " (" + javaFile.length() + " bytes)");
             return absolutePath;
         }
 
@@ -1081,7 +1073,7 @@ public class GameLauncher {
                 
                 // Сохраняем обновленный конфиг
                 Files.writeString(configFile.toPath(), gson.toJson(json));
-                LogService.info("[GameLauncher] 📊 Обновлена статистика запусков для " + instanceName + ": " + (launches + 1));
+                LogService.info("[GameLauncher] Обновлена статистика запусков для " + instanceName + ": " + (launches + 1));
             } catch (Exception e) {
                 LogService.error("[GameLauncher] Ошибка обновления статистики запусков: " + e.getMessage(), e);
             }
@@ -1309,7 +1301,7 @@ public class GameLauncher {
                 
                 // Сохраняем обновленный конфиг
                 Files.writeString(configFile.toPath(), gson.toJson(json));
-                LogService.info("[GameLauncher] 📊 Обновлено время игры для " + instanceName + ": " + totalSeconds + " секунд (" + playtimeDisplay + ")");
+                LogService.info("[GameLauncher] Обновлено время игры для " + instanceName + ": " + totalSeconds + " секунд (" + playtimeDisplay + ")");
             } catch (Exception e) {
                 LogService.error("[GameLauncher] Ошибка обновления времени игры: " + e.getMessage(), e);
             }

@@ -205,7 +205,7 @@ public final class ModrinthClient {
                     page.hits.add(hit);
                 } catch (RuntimeException error) {
                     skipped++;
-                    LogService.warn("Skipping malformed Modrinth search hit #" + i + ": " + error.getMessage());
+                    LogService.warn("[ModrinthClient] Пропущен некорректный результат поиска Modrinth #" + i + ": " + error.getMessage());
                 }
             }
             return new SearchParsingResult(page, skipped);

@@ -45,10 +45,10 @@ public class SingleInstanceManager {
             }, "SingleInstance-Listener");
             t.setDaemon(true);
             t.start();
-            LogService.info("[SingleInstance] Порт " + port + " занят — это основной экземпляр");
+            LogService.info("[SingleInstance] Порт " + port + " занят: это основной экземпляр");
             return true;
         } catch (Exception e) {
-            LogService.info("[SingleInstance] Не удалось занять порт " + port + " — существует другой экземпляр");
+            LogService.info("[SingleInstance] Не удалось занять порт " + port + ": существует другой экземпляр");
             return false;
         }
     }

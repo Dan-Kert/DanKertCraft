@@ -747,7 +747,7 @@ public class InstanceView extends VBox {
                         });
                     }
 
-                    LogService.info("[InstanceView] ✅ Сборка удалена (файлов: " + deletedCount[0] + "/" + totalCount[0] + ")");
+                    LogService.info("[InstanceView] Сборка удалена (файлов: " + deletedCount[0] + "/" + totalCount[0] + ")");
                     Platform.runLater(() -> {
                         onRefreshNeeded.run();
                         showStyledDialog(t("notification.instance.deleted"), t("notification.instance.deleted.content") + " " + instanceName, false);

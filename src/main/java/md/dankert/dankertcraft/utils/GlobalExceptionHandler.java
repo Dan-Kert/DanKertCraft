@@ -8,7 +8,7 @@ public class GlobalExceptionHandler implements Thread.UncaughtExceptionHandler {
         if (instance == null) {
             instance = new GlobalExceptionHandler();
             Thread.setDefaultUncaughtExceptionHandler(instance);
-            LogService.info("[ExceptionHandler] 🛡️ Глобальный обработчик исключений установлен");
+            LogService.info("[ExceptionHandler] Глобальный обработчик исключений установлен");
         }
     }
     
@@ -16,31 +16,22 @@ public class GlobalExceptionHandler implements Thread.UncaughtExceptionHandler {
     public void uncaughtException(Thread thread, Throwable throwable) {
         try {
             // Логируем ошибку в файл
-            LogService.separator("НЕОБРАБОТАННОЕ ИСКЛЮЧЕНИЕ");
-            LogService.error("[ExceptionHandler] 💥 Ошибка в потоке: " + thread.getName() + " (ID: " + thread.getId() + ")");
-            LogService.error("[ExceptionHandler] 📌 Тип: " + throwable.getClass().getSimpleName());
-            LogService.error("[ExceptionHandler] 💬 Сообщение: " + throwable.getMessage());
-            LogService.error("[ExceptionHandler]", throwable);
-            LogService.separator("ДИАГНОСТИЧЕСКАЯ ИНФОРМАЦИЯ");
+            LogService.error("[ExceptionHandler] Необработанное исключение");
+            LogService.error("[ExceptionHandler] Ошибка в потоке: " + thread.getName() + " (ID: " + thread.getId() + ")");
+            LogService.error("[ExceptionHandler] Тип: " + throwable.getClass().getSimpleName());
+            LogService.error("[ExceptionHandler] Сообщение: " + throwable.getMessage());
+            LogService.error("[ExceptionHandler] Исключение", throwable);
+            LogService.info("[ExceptionHandler] Диагностическая информация");
             
             // Диагностическая информация
             logDiagnosticInfo();
             
-            LogService.separator("КОНЕЦ ОШИБКИ");
+            LogService.info("[ExceptionHandler] Завершение диагностики");
             
             // КРИТИЧНО: Гарантированно записываем всё на диск
             LogService.flushAndClose();
-            
-            // Выводим в консоль для видимости
-            System.err.println("\n❌ НЕОБРАБОТАННОЕ ИСКЛЮЧЕНИЕ:");
-            System.err.println("Поток: " + thread.getName());
-            System.err.println("Тип: " + throwable.getClass().getSimpleName());
-            System.err.println("Сообщение: " + throwable.getMessage());
-            System.err.println("\nЛогирование сохранено. Проверьте файл логов для деталей.");
-            System.err.println("════════════════════════════════════════════════════════════");
-            
         } catch (Exception e) {
-            LogService.error("❌ ОШИБКА ОБРАБОТЧИКА ИСКЛЮЧЕНИЙ:", e);
+            LogService.error("[ExceptionHandler] Ошибка обработчика исключений", e);
         }
     }
     
@@ -49,8 +40,7 @@ public class GlobalExceptionHandler implements Thread.UncaughtExceptionHandler {
      */
     private void logDiagnosticInfo() {
         try {
-            LogService.info("[Diagnostic] Диагностическая информация системы:");
-            LogService.info("[Diagnostic] ═══════════════════════════════════════════════════════");
+            LogService.info("[Diagnostic] Диагностическая информация системы");
             
             // ОС
             LogService.info("[Diagnostic] ОС: " + System.getProperty("os.name"));
@@ -89,8 +79,6 @@ public class GlobalExceptionHandler implements Thread.UncaughtExceptionHandler {
             LogService.info("[Diagnostic] Пользователь: " + System.getProperty("user.name"));
             LogService.info("[Diagnostic] Домашняя директория: " + System.getProperty("user.home"));
             LogService.info("[Diagnostic] Рабочая директория: " + System.getProperty("user.dir"));
-            
-            LogService.info("[Diagnostic] ═══════════════════════════════════════════════════════");
             
         } catch (Exception e) {
             LogService.error("[Diagnostic] Ошибка при сборе диагностической информации: " + e.getMessage());

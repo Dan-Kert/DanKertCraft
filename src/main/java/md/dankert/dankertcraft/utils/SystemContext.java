@@ -2,8 +2,6 @@ package md.dankert.dankertcraft.utils;
 
 import java.awt.Desktop;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Path;
@@ -11,7 +9,6 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.Files;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.List;
 
@@ -190,9 +187,9 @@ public class SystemContext {
                     try { new ProcessBuilder("xdg-open", path).start(); }
                     catch (IOException e) { if (Desktop.isDesktopSupported()) Desktop.getDesktop().open(folder); }
                 }
-                LogService.info("Команда открытия отправлена для: " + path);
+                LogService.info("[SystemContext] Команда открытия отправлена для: " + path);
             } catch (Exception e) {
-                LogService.error("Критическая ошибка открытия папки: " + e.getMessage(), e);
+                LogService.error("[SystemContext] Критическая ошибка открытия папки: " + e.getMessage(), e);
             }
         }).start();
     }

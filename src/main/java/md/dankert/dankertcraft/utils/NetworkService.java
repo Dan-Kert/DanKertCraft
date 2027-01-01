@@ -310,7 +310,7 @@ public final class NetworkService {
         if (!file.exists()) return false;
         boolean valid = calculateSHA1(file).equalsIgnoreCase(expectedHash);
         if (!valid) {
-            LogService.error("[NetworkService] ✗ Ошибка проверки хеша: ожидалось " + expectedHash
+            LogService.error("[NetworkService] Ошибка проверки хеша: ожидалось " + expectedHash
                     + ", получено " + calculateSHA1(file));
             file.delete();
         }
