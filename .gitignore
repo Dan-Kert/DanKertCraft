@@ -8,8 +8,6 @@ bin/
 *.jar
 *.ear
 
-minecraft_blocks_new_26.zip
-
 !libs/*.jar
 
 .idea/
