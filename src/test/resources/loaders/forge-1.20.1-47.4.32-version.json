@@ -1,0 +1,21 @@
+{
+  "id": "1.20.1-forge-47.4.32",
+  "inheritsFrom": "1.20.1",
+  "mainClass": "cpw.mods.bootstraplauncher.BootstrapLauncher",
+  "arguments": {
+    "game": ["--launchTarget", "forgeclient", "--fml.forgeVersion", "47.4.32", "--fml.mcVersion", "1.20.1", "--fml.forgeGroup", "net.minecraftforge"],
+    "jvm": ["-Djava.net.preferIPv6Addresses=system", "-DlibraryDirectory=${library_directory}", "-p", "${library_directory}/cpw/mods/bootstraplauncher/1.1.2/bootstraplauncher-1.1.2.jar${classpath_separator}${library_directory}/cpw/mods/securejarhandler/2.1.10/securejarhandler-2.1.10.jar", "--add-modules", "ALL-MODULE-PATH", "--add-opens", "java.base/java.util.jar=cpw.mods.securejarhandler"]
+  },
+  "libraries": [
+    {
+      "name": "cpw.mods:securejarhandler:2.1.10",
+      "downloads": {
+        "artifact": {
+          "path": "cpw/mods/securejarhandler/2.1.10/securejarhandler-2.1.10.jar",
+          "url": "https://maven.minecraftforge.net/cpw/mods/securejarhandler/2.1.10/securejarhandler-2.1.10.jar",
+          "sha1": "51e6a22c6c716beb11e244bf5b8be480f51dd6b5"
+        }
+      }
+    }
+  ]
+}

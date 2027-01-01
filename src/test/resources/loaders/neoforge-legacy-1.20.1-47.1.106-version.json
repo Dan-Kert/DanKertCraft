@@ -1,0 +1,17 @@
+{
+  "id": "1.20.1-forge-47.1.106",
+  "inheritsFrom": "1.20.1",
+  "mainClass": "cpw.mods.bootstraplauncher.BootstrapLauncher",
+  "libraries": [
+    { "name": "cpw.mods:bootstraplauncher:1.1.2" }
+  ],
+  "arguments": {
+    "jvm": [
+      "--add-modules", "ALL-MODULE-PATH",
+      "${library_directory}/cpw/mods/bootstraplauncher/1.1.2/bootstraplauncher-1.1.2.jar"
+    ],
+    "game": [
+      "--launchTarget", "forgeclient", "--fml.forgeVersion", "47.1.106", "--fml.mcVersion", "1.20.1"
+    ]
+  }
+}

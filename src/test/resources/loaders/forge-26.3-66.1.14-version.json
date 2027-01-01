@@ -1,0 +1,31 @@
+{
+  "id": "26.3-forge-66.1.14",
+  "inheritsFrom": "26.3",
+  "mainClass": "net.minecraftforge.bootstrap.ForgeBootstrap",
+  "arguments": {
+    "game": ["--launchTarget", "forge_client"],
+    "jvm": ["-Djava.net.preferIPv6Addresses=system", "-XX:+UseCompactObjectHeaders", "-XX:StackShadowPages=32"]
+  },
+  "libraries": [
+    {
+      "name": "net.minecraftforge:forge:26.3-66.1.14:universal",
+      "downloads": {
+        "artifact": {
+          "path": "net/minecraftforge/forge/26.3-66.1.14/forge-26.3-66.1.14-universal.jar",
+          "url": "https://maven.minecraftforge.net/net/minecraftforge/forge/26.3-66.1.14/forge-26.3-66.1.14-universal.jar",
+          "sha1": "1f2300aa72ea0466554430a2a156c46fc4085063"
+        }
+      }
+    },
+    {
+      "name": "net.minecraftforge:forge:26.3-66.1.14:client",
+      "downloads": {
+        "artifact": {
+          "path": "net/minecraftforge/forge/26.3-66.1.14/forge-26.3-66.1.14-client.jar",
+          "url": "",
+          "sha1": "eaad6d0d50037e76705f6c43401d19a506014e57"
+        }
+      }
+    }
+  ]
+}

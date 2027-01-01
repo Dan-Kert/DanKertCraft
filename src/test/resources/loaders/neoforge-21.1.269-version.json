@@ -1,0 +1,48 @@
+{
+  "id": "neoforge-21.1.269",
+  "inheritsFrom": "1.21.1",
+  "mainClass": "cpw.mods.bootstraplauncher.BootstrapLauncher",
+  "arguments": {
+    "game": [
+      "--fml.neoForgeVersion", "21.1.269",
+      "--fml.fmlVersion", "4.0.46",
+      "--fml.mcVersion", "1.21.1",
+      "--fml.neoFormVersion", "20240808.144430",
+      "--launchTarget", "forgeclient"
+    ],
+    "jvm": [
+      "-Djava.net.preferIPv6Addresses=system",
+      "-DignoreList=client-extra,${version_name}.jar",
+      "-DlibraryDirectory=${library_directory}",
+      "-p",
+      "${library_directory}/cpw/mods/bootstraplauncher/2.0.2/bootstraplauncher-2.0.2.jar${classpath_separator}${library_directory}/cpw/mods/securejarhandler/3.0.8/securejarhandler-3.0.8.jar${classpath_separator}${library_directory}/org/ow2/asm/asm-commons/9.10.1/asm-commons-9.10.1.jar${classpath_separator}${library_directory}/org/ow2/asm/asm-util/9.10.1/asm-util-9.10.1.jar${classpath_separator}${library_directory}/org/ow2/asm/asm-analysis/9.10.1/asm-analysis-9.10.1.jar${classpath_separator}${library_directory}/org/ow2/asm/asm-tree/9.10.1/asm-tree-9.10.1.jar${classpath_separator}${library_directory}/org/ow2/asm/asm/9.10.1/asm-9.10.1.jar${classpath_separator}${library_directory}/net/neoforged/JarJarFileSystems/0.4.1/JarJarFileSystems-0.4.1.jar",
+      "--add-modules", "ALL-MODULE-PATH",
+      "--add-opens", "java.base/java.util.jar=cpw.mods.securejarhandler",
+      "--add-opens", "java.base/java.lang.invoke=cpw.mods.securejarhandler",
+      "--add-exports", "java.base/sun.security.util=cpw.mods.securejarhandler",
+      "--add-exports", "jdk.naming.dns/com.sun.jndi.dns=java.naming"
+    ]
+  },
+  "libraries": [
+    {
+      "name": "cpw.mods:bootstraplauncher:2.0.2",
+      "downloads": {"artifact": {"path": "cpw/mods/bootstraplauncher/2.0.2/bootstraplauncher-2.0.2.jar", "url": "https://maven.neoforged.net/releases/cpw/mods/bootstraplauncher/2.0.2/bootstraplauncher-2.0.2.jar", "sha1": "1a2d076cbc33b0520cbacd591224427b2a20047d", "size": 11116}}
+    },
+    {
+      "name": "cpw.mods:securejarhandler:3.0.8",
+      "downloads": {"artifact": {"path": "cpw/mods/securejarhandler/3.0.8/securejarhandler-3.0.8.jar", "url": "https://maven.neoforged.net/releases/cpw/mods/securejarhandler/3.0.8/securejarhandler-3.0.8.jar", "sha1": "c0ef95cecd8699a0449053ac7d9c160748d902cd", "size": 103765}}
+    },
+    {
+      "name": "org.ow2.asm:asm:9.10.1",
+      "downloads": {"artifact": {"path": "org/ow2/asm/asm/9.10.1/asm-9.10.1.jar", "url": "https://maven.neoforged.net/releases/org/ow2/asm/asm/9.10.1/asm-9.10.1.jar", "sha1": "ada2141c0cc52ee8f5c48cd5fa4ce0e794f22236", "size": 126151}}
+    },
+    {
+      "name": "net.neoforged:JarJarFileSystems:0.4.1",
+      "downloads": {"artifact": {"path": "net/neoforged/JarJarFileSystems/0.4.1/JarJarFileSystems-0.4.1.jar", "url": "https://maven.neoforged.net/releases/net/neoforged/JarJarFileSystems/0.4.1/JarJarFileSystems-0.4.1.jar", "sha1": "78f59f89defcd032ed788b151ca6a0d40ace796a", "size": 31807}}
+    },
+    {
+      "name": "net.neoforged.fancymodloader:earlydisplay:4.0.46",
+      "downloads": {"artifact": {"path": "net/neoforged/fancymodloader/earlydisplay/4.0.46/earlydisplay-4.0.46.jar", "url": "https://maven.neoforged.net/releases/net/neoforged/fancymodloader/earlydisplay/4.0.46/earlydisplay-4.0.46.jar", "sha1": "b7d85f1c788ed8599dcfbf6b1f31d6057f6f783a", "size": 261719}}
+    }
+  ]
+}

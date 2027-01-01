@@ -1,0 +1,32 @@
+{
+  "id": "neoforge-26.1.2.130",
+  "inheritsFrom": "26.1.2",
+  "mainClass": "net.neoforged.fml.startup.Client",
+  "arguments": {
+    "game": [
+      "--fml.neoForgeVersion", "26.1.2.130",
+      "--fml.mcVersion", "26.1.2",
+      "--fml.neoFormVersion", "1"
+    ],
+    "jvm": [
+      "-Djava.net.preferIPv6Addresses=system",
+      "-DlibraryDirectory=${library_directory}",
+      "--add-opens", "java.base/java.lang.invoke=ALL-UNNAMED",
+      "--add-exports", "jdk.naming.dns/com.sun.jndi.dns=java.naming"
+    ]
+  },
+  "libraries": [
+    {
+      "name": "net.neoforged.fancymodloader:earlydisplay:11.0.15",
+      "downloads": {"artifact": {"path": "net/neoforged/fancymodloader/earlydisplay/11.0.15/earlydisplay-11.0.15.jar", "url": "https://maven.neoforged.net/releases/net/neoforged/fancymodloader/earlydisplay/11.0.15/earlydisplay-11.0.15.jar", "sha1": "b254aa4ec40828f8ce65411dcb7fb9f6ce008064", "size": 360749}}
+    },
+    {
+      "name": "net.neoforged.fancymodloader:loader:11.0.15",
+      "downloads": {"artifact": {"path": "net/neoforged/fancymodloader/loader/11.0.15/loader-11.0.15.jar", "url": "https://maven.neoforged.net/releases/net/neoforged/fancymodloader/loader/11.0.15/loader-11.0.15.jar", "sha1": "069ddd98736a6b095783523404d1af8992842722", "size": 664805}}
+    },
+    {
+      "name": "net.neoforged:accesstransformers:11.0.2",
+      "downloads": {"artifact": {"path": "net/neoforged/accesstransformers/11.0.2/accesstransformers-11.0.2.jar", "url": "https://maven.neoforged.net/releases/net/neoforged/accesstransformers/11.0.2/accesstransformers-11.0.2.jar", "sha1": "25dcb69c78b16669935f0ab91dff830ce192379d", "size": 20292}}
+    }
+  ]
+}
