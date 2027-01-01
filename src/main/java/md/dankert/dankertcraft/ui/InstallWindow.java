@@ -79,7 +79,7 @@ public class InstallWindow {
         // Убрал setGraphic, чтобы смайлик не дублировался с тем, что в LanguageStrings
         importBtn.textProperty().bind(LanguageStrings.textProperty("button.import"));
         importBtn.setAlignment(Pos.CENTER);
-        importBtn.setStyle("-fx-background-color: " + Themes.Colors.BG_TERTIARY + "; -fx-text-fill: white; -fx-padding: 6 15; -fx-cursor: hand; -fx-background-radius: 6;");
+        importBtn.setStyle("-fx-background-color: " + Themes.Colors.BG_TERTIARY + "; -fx-text-fill: " + Themes.Colors.TEXT_ON_DARK + "; -fx-padding: 6 15; -fx-cursor: hand; -fx-background-radius: 6;");
         ProgressIndicator importProgress = new ProgressIndicator();
         importProgress.setMaxSize(20, 20);
         importProgress.setVisible(false);
@@ -106,7 +106,7 @@ public class InstallWindow {
         Button changeIconBtn = new Button();
         changeIconBtn.textProperty().bind(LanguageStrings.textProperty("button.select.icon"));
         changeIconBtn.setGraphic(IconProvider.getIcon(IconProvider.IMAGE, 18));
-        changeIconBtn.setStyle("-fx-background-color: " + Themes.Colors.BG_TERTIARY + "; -fx-text-fill: white; -fx-cursor: hand; -fx-padding: 5 12; -fx-font-size: 12px; -fx-background-radius: 5;");
+        changeIconBtn.setStyle("-fx-background-color: " + Themes.Colors.BG_TERTIARY + "; -fx-text-fill: " + Themes.Colors.TEXT_ON_DARK + "; -fx-cursor: hand; -fx-padding: 5 12; -fx-font-size: 12px; -fx-background-radius: 5;");
         changeIconBtn.setOnAction(e -> new IconSelector(newIcon -> {
             selectedIconFile = newIcon;
             updateIconPreview(newIcon);
@@ -134,7 +134,7 @@ public class InstallWindow {
         installBtn.setMaxWidth(Double.MAX_VALUE);
         installBtn.setMinHeight(45);
         installBtn.setAlignment(Pos.CENTER);
-        installBtn.setStyle("-fx-background-color: " + Themes.Colors.BUTTON_PRIMARY + "; -fx-text-fill: white; -fx-font-weight: bold; -fx-background-radius: 10; -fx-cursor: hand; -fx-font-size: 15px;");
+        installBtn.setStyle("-fx-background-color: " + Themes.Colors.BUTTON_PRIMARY + "; -fx-text-fill: " + Themes.Colors.TEXT_ON_DARK + "; -fx-font-weight: bold; -fx-background-radius: 10; -fx-cursor: hand; -fx-font-size: 15px;");
 
         leftCard.getChildren().addAll(iconBlock, fields, errorLabel, installBtn);
 

@@ -103,7 +103,7 @@ public class InstanceView extends VBox {
 
         Button settingsBtn = IconProvider.createButtonWithIcon("button.settings");
         settingsBtn.getStyleClass().add("settings-button");
-        settingsBtn.setStyle("-fx-background-color: " + Themes.Colors.BG_TERTIARY + "; -fx-text-fill: white; -fx-padding: 8 15; -fx-background-radius: 5; -fx-cursor: hand;");
+        settingsBtn.setStyle("-fx-background-color: " + Themes.Colors.BG_TERTIARY + "; -fx-text-fill: " + Themes.Colors.TEXT_ON_DARK + "; -fx-padding: 8 15; -fx-background-radius: 5; -fx-cursor: hand;");
 
         exportProgress = new ProgressIndicator();
         exportProgress.setMaxSize(20, 20);
@@ -170,7 +170,7 @@ public class InstanceView extends VBox {
 
         VBox titleBox = new VBox(5);
         Label title = new Label(instanceName.toUpperCase());
-        title.setStyle("-fx-font-size: 32px; -fx-font-weight: bold; -fx-text-fill: white;");
+        title.setStyle("-fx-font-size: 32px; -fx-font-weight: bold; -fx-text-fill: " + Themes.Colors.TEXT_ON_DARK + ";");
 
         Label statusLabel = new Label(IconProvider.extractText(t("label.ready")));
         statusLabel.setStyle("-fx-text-fill: " + Themes.Colors.SUCCESS_COLOR + "; -fx-font-size: 14px;");
@@ -180,7 +180,7 @@ public class InstanceView extends VBox {
         // --- ИНФО-БАР (Статистика) ---
         HBox infoBar = new HBox(40);
         infoBar.setPadding(new Insets(20));
-        infoBar.setStyle("-fx-background-radius: 10; -fx-border-color: #252525; -fx-border-radius: 10;");
+        infoBar.setStyle("-fx-background-radius: 10; -fx-border-color: " + Themes.Colors.INSTANCE_INFO_BORDER + "; -fx-border-radius: 10;");
 
         // Новое поле хранит секунды; минуты отображения вычисляются из него.
         String playtimeDisplay = "0ч 0м";
@@ -557,7 +557,7 @@ public class InstanceView extends VBox {
         }
         TextField nicknameField = new TextField(instanceUsername);
         nicknameField.setPrefHeight(40);
-        nicknameField.setStyle("-fx-font-size: 13px; -fx-padding: 10px; -fx-background-color: " + Themes.Colors.BG_SECONDARY + "; -fx-text-fill: white; -fx-border-color: " + Themes.Colors.SUCCESS_COLOR + "; -fx-border-radius: 5;");
+        nicknameField.setStyle("-fx-font-size: 13px; -fx-padding: 10px; -fx-background-color: " + Themes.Colors.BG_SECONDARY + "; -fx-text-fill: " + Themes.Colors.TEXT_ON_DARK + "; -fx-border-color: " + Themes.Colors.SUCCESS_COLOR + "; -fx-border-radius: 5;");
 
         HBox btnBox = new HBox(10);
         btnBox.setAlignment(Pos.CENTER);
@@ -567,7 +567,7 @@ public class InstanceView extends VBox {
             saveBtn.setGraphic(IconProvider.getIconByName(IconProvider.extractIconName(t("button.save")), 14));
         }
         saveBtn.setPrefWidth(100);
-        saveBtn.setStyle("-fx-background-color: " + Themes.Colors.SUCCESS_COLOR + "; -fx-text-fill: white; -fx-cursor: hand; -fx-background-radius: 5;");
+        saveBtn.setStyle("-fx-background-color: " + Themes.Colors.SUCCESS_COLOR + "; -fx-text-fill: " + Themes.Colors.TEXT_ON_DARK + "; -fx-cursor: hand; -fx-background-radius: 5;");
         saveBtn.setOnAction(e -> {
             String newNickname = nicknameField.getText().trim();
             if (!newNickname.isEmpty()) {
@@ -579,7 +579,7 @@ public class InstanceView extends VBox {
 
         Button cancelBtn = new Button(IconProvider.extractText(t("button.cancel")));
         cancelBtn.setPrefWidth(100);
-        cancelBtn.setStyle("-fx-background-color: " + Themes.Colors.BG_TERTIARY + "; -fx-text-fill: white; -fx-cursor: hand; -fx-background-radius: 5;");
+        cancelBtn.setStyle("-fx-background-color: " + Themes.Colors.BG_TERTIARY + "; -fx-text-fill: " + Themes.Colors.TEXT_ON_DARK + "; -fx-cursor: hand; -fx-background-radius: 5;");
         cancelBtn.setOnAction(e -> stage.close());
 
         btnBox.getChildren().addAll(saveBtn, cancelBtn);
@@ -603,7 +603,7 @@ public class InstanceView extends VBox {
         root.setAlignment(Pos.CENTER_LEFT);
 
         Label head = new Label(IconProvider.extractText(t("label.launch.params")));
-        head.setStyle("-fx-text-fill: white; -fx-font-size: 20px; -fx-font-weight: bold;");
+        head.setStyle("-fx-text-fill: " + Themes.Colors.TEXT_ON_DARK + "; -fx-font-size: 20px; -fx-font-weight: bold;");
 
         // Поле ОЗУ
         Label ramLabel = new Label(IconProvider.extractText(t("label.memory")) + " (ГБ)");
@@ -613,7 +613,7 @@ public class InstanceView extends VBox {
             ? config.get("ram").getAsString() : "4";
         TextField ramField = new TextField(originalRam);
         ramField.setPromptText(t("label.ram.example"));
-        ramField.setStyle("-fx-background-color: " + Themes.Colors.BG_SECONDARY + "; -fx-text-fill: white; -fx-border-color: " + Themes.Colors.BORDER_COLOR + "; " +
+        ramField.setStyle("-fx-background-color: " + Themes.Colors.BG_SECONDARY + "; -fx-text-fill: " + Themes.Colors.TEXT_ON_DARK + "; -fx-border-color: " + Themes.Colors.BORDER_COLOR + "; " +
                 "-fx-background-radius: 5; -fx-border-radius: 5; -fx-padding: 10;");
 
         // Выбор Java
@@ -635,7 +635,7 @@ public class InstanceView extends VBox {
         }
         saveBtn.setMaxWidth(Double.MAX_VALUE);
         saveBtn.setCursor(javafx.scene.Cursor.HAND);
-        saveBtn.setStyle("-fx-background-color: #27ae60; -fx-text-fill: white; -fx-font-weight: bold; " +
+        saveBtn.setStyle("-fx-background-color: " + Themes.Colors.SAVE_BUTTON_GREEN + "; -fx-text-fill: " + Themes.Colors.TEXT_ON_DARK + "; -fx-font-weight: bold; " +
                 "-fx-padding: 12; -fx-background-radius: 5; -fx-font-size: 14px;");
 
         saveBtn.setOnAction(e -> {
@@ -657,16 +657,6 @@ public class InstanceView extends VBox {
         root.getChildren().addAll(head, ramLabel, ramField, javaLabel, javaBox, new Region(), saveBtn);
 
         Scene scene = new Scene(root, 380, 480);
-
-        // CSS для полной кастомизации ComboBox и его выпадающего списка
-        scene.getStylesheets().add("data:text/css," +
-                ".combo-box .list-cell { -fx-text-fill: white; -fx-background-color: #1a1a1a; -fx-padding: 10; }" +
-                ".combo-box-base { -fx-background-color: #1a1a1a; -fx-text-fill: white; }" +
-                ".combo-box .arrow-button { -fx-background-color: #1a1a1a; }" +
-                ".combo-box .arrow { -fx-background-color: white; }" +
-                ".list-view { -fx-background-color: #1a1a1a; -fx-border-color: #333; }" +
-                ".list-cell:filled:selected { -fx-background-color: #27ae60; }" +
-                ".list-cell:filled:hover { -fx-background-color: #2c2c2c; }");
 
         stage.setScene(scene);
         md.dankert.dankertcraft.utils.UIHelper.configureStage(stage);
@@ -814,7 +804,7 @@ public class InstanceView extends VBox {
                         "-fx-faint-focus-color: transparent; " +
                         "-fx-effect: none; " +
                         "-fx-cursor: hand; " +
-                        "-fx-text-fill: white; " +              // Цвет текста
+                        "-fx-text-fill: " + Themes.Colors.TEXT_ON_DARK + "; " + // Цвет текста
                         "-fx-font-family: 'Segoe UI', sans-serif;"
         );
 
@@ -862,7 +852,7 @@ public class InstanceView extends VBox {
                         "-fx-faint-focus-color: transparent; " +
                         "-fx-effect: none; " +
                         "-fx-cursor: hand; " +
-                        "-fx-text-fill: white; " +
+                        "-fx-text-fill: " + Themes.Colors.TEXT_ON_DARK + "; " +
                         "-fx-font-family: 'Segoe UI', sans-serif;"
         );
     }
@@ -997,7 +987,7 @@ public class InstanceView extends VBox {
             savedLabel.getStyleClass().add("dialog-body");
             TextField savedPath = new TextField(exportFile.getAbsolutePath());
             savedPath.setEditable(false);
-            savedPath.setStyle("-fx-background-color: transparent; -fx-text-fill: white; -fx-border-color: transparent;");
+            savedPath.setStyle("-fx-background-color: transparent; -fx-text-fill: " + Themes.Colors.TEXT_ON_DARK + "; -fx-border-color: transparent;");
             HBox.setHgrow(savedPath, Priority.ALWAYS);
             messageRow.getChildren().addAll(savedLabel, savedPath);
         } else {

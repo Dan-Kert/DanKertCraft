@@ -25,9 +25,9 @@ public class NewsPanel extends StackPane {
 
         // Стильный глубокий градиент с бордером
         content.setStyle(
-                "-fx-background-color: linear-gradient(to bottom right, #1e3c72, #2a5298, #0f2027); " +
+                "-fx-background-color: linear-gradient(to bottom right, " + Themes.Colors.NEWS_GRADIENT_START + ", " + Themes.Colors.NEWS_GRADIENT_MIDDLE + ", " + Themes.Colors.NEWS_GRADIENT_END + "); " +
                         "-fx-background-radius: 15; " +
-                        "-fx-border-color: rgba(255, 255, 255, 0.1); " +
+                        "-fx-border-color: " + Themes.Colors.NEWS_BORDER + "; " +
                         "-fx-border-width: 1; " +
                         "-fx-border-radius: 15;"
         );
@@ -41,7 +41,7 @@ public class NewsPanel extends StackPane {
 
         // 2. Заголовок
         Label newsTitle = new Label("DanKertCraft Beta TEST");
-        newsTitle.setStyle("-fx-font-size: 26px; -fx-font-weight: 900; -fx-text-fill: white; -fx-effect: dropshadow(three-pass-box, rgba(0,0,0,0.3), 10, 0, 0, 0);");
+        newsTitle.setStyle("-fx-font-size: 26px; -fx-font-weight: 900; -fx-text-fill: " + Themes.Colors.TEXT_ON_DARK + "; -fx-effect: dropshadow(three-pass-box, " + Themes.Colors.NEWS_TITLE_SHADOW + ", 10, 0, 0, 0);");
 
         // 3. Текст описания
         Label newsText = new Label(IconProvider.extractText(t("news.test")));
@@ -53,12 +53,12 @@ public class NewsPanel extends StackPane {
 
         // Эффект при наведении
         this.setOnMouseEntered(e -> content.setStyle(
-                "-fx-background-color: linear-gradient(to bottom right, #244a8d, #3462b4, #162d36); " +
-                        "-fx-background-radius: 15; -fx-border-color: rgba(255, 255, 255, 0.3); -fx-border-width: 1; -fx-border-radius: 15;"
+                "-fx-background-color: linear-gradient(to bottom right, " + Themes.Colors.NEWS_HOVER_GRADIENT_START + ", " + Themes.Colors.NEWS_HOVER_GRADIENT_MIDDLE + ", " + Themes.Colors.NEWS_HOVER_GRADIENT_END + "); " +
+                    "-fx-background-radius: 15; -fx-border-color: " + Themes.Colors.NEWS_BORDER_HOVER + "; -fx-border-width: 1; -fx-border-radius: 15;"
         ));
         this.setOnMouseExited(e -> content.setStyle(
-                "-fx-background-color: linear-gradient(to bottom right, #1e3c72, #2a5298, #0f2027); " +
-                        "-fx-background-radius: 15; -fx-border-color: rgba(255, 255, 255, 0.1); -fx-border-width: 1; -fx-border-radius: 15;"
+                "-fx-background-color: linear-gradient(to bottom right, " + Themes.Colors.NEWS_GRADIENT_START + ", " + Themes.Colors.NEWS_GRADIENT_MIDDLE + ", " + Themes.Colors.NEWS_GRADIENT_END + "); " +
+                    "-fx-background-radius: 15; -fx-border-color: " + Themes.Colors.NEWS_BORDER + "; -fx-border-width: 1; -fx-border-radius: 15;"
         ));
     }
 }

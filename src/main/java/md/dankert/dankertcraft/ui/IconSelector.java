@@ -51,7 +51,7 @@ public class IconSelector extends Stage {
         }
         uploadBtn.setMaxWidth(Double.MAX_VALUE);
         uploadBtn.setPrefHeight(40);
-        uploadBtn.setStyle("-fx-background-color: " + Themes.Colors.BUTTON_PRIMARY + "; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand; -fx-background-radius: 5;");
+        uploadBtn.setStyle("-fx-background-color: " + Themes.Colors.BUTTON_PRIMARY + "; -fx-text-fill: " + Themes.Colors.TEXT_ON_DARK + "; -fx-font-weight: bold; -fx-cursor: hand; -fx-background-radius: 5;");
         uploadBtn.setOnAction(e -> uploadCustomIcon());
 
         tilePane.setHgap(15);
@@ -66,7 +66,7 @@ public class IconSelector extends Stage {
         scrollPane.setFitToWidth(true);
         scrollPane.setPrefHeight(400);
         // transparent viewport but underlying root already has primary bg
-        scrollPane.setStyle("-fx-background-color: transparent; -fx-background: " + Themes.Colors.BG_PRIMARY + "; -fx-border-color: #333;");
+        scrollPane.setStyle("-fx-background-color: transparent; -fx-background: " + Themes.Colors.BG_PRIMARY + "; -fx-border-color: " + Themes.Colors.ICON_SELECTOR_BORDER + ";");
 
         root.getChildren().addAll(uploadBtn, scrollPane);
 
@@ -133,7 +133,7 @@ public class IconSelector extends Stage {
         // Кнопка удаления для пользовательских иконок
         if (!isSystem) {
             Button delBtn = new Button("×");
-            delBtn.setStyle("-fx-background-color: #e74c3c; -fx-text-fill: white; -fx-padding: 0 5; " +
+            delBtn.setStyle("-fx-background-color: " + Themes.Colors.LEGACY_ERROR + "; -fx-text-fill: " + Themes.Colors.TEXT_ON_DARK + "; -fx-padding: 0 5; " +
                     "-fx-background-radius: 10; -fx-font-size: 10px; -fx-cursor: hand;");
             StackPane.setAlignment(delBtn, Pos.TOP_RIGHT);
             delBtn.setOnAction(e -> {

@@ -127,26 +127,8 @@ public class LanguageStrings {
         ru.put("confirm.proceed", "Продолжить?");
         ru.put("mod.title", "МОДИФИКАЦИИ");
         ru.put("mod.search.title", "ПОИСК МОДОВ");
-        ru.put("mod.search", "[search] Поиск:");
-        ru.put("mod.download", "[download] Скачать");
-        ru.put("mod.download.url", "[download] Скачать мод:");
-        ru.put("mod.open.folder", "[folder] Открыть папку");
-        ru.put("mod.open.modrinth", "[web] Открыть в Modrinth");
-        ru.put("mod.hint", "[info] Подсказка: выберите мод из списка и нажмите 'Скачать' для установки");
-        ru.put("mod.error.name", "[error] Введите название мода для поиска");
-        ru.put("mod.searching", "[refresh] Поиск модов: '");
-        ru.put("mod.search.error", "[error] ОШИБКА ПОИСКА");
         ru.put("mod.open.error", "Не удалось открыть папку: ");
-        ru.put("mod.tab.local", "[package] Локальные моды");
-        ru.put("mod.tab.modrinth", "[web] Modrinth");
-        ru.put("mod.add", "[add] Добавить мод");
-        ru.put("mod.delete", "[delete] Удалить");
-        ru.put("mod.refresh", "[refresh] Обновить");
         ru.put("mod.info", "Поддерживаемые форматы: .jar, .zip | Всего модов: ");
-        ru.put("mod.version.info", "[package] Версия: ");
-        ru.put("mod.loader", "[wrench] Модлоадер: ");
-        ru.put("mod.author", "[user] Автор: ");
-        ru.put("mod.downloads", "[download] ");
         ru.put("mod.downloads.text", " загрузок");
         ru.put("mod.more", " еще");
         ru.put("button.settings", "[wrench] Настройки");
@@ -179,6 +161,7 @@ public class LanguageStrings {
         ru.put("label.downloading", "Загрузка...");
         ru.put("label.installed", "Установлено!");
         ru.put("label.error", "Ошибка");
+        ru.put("error", "Ошибка");
         ru.put("label.logs", "Логирование процесса установки");
         ru.put("label.initializing", "Инициализация...");
         ru.put("label.completed", "Завершено");
@@ -192,8 +175,6 @@ public class LanguageStrings {
         ru.put("button.save.changes", "СОХРАНИТЬ ИЗМЕНЕНИЯ");
         ru.put("button.clear", "Очистить");
         ru.put("button.copy", "Копировать");
-        ru.put("mod.tab.local", "📦 Локальные моды");
-        ru.put("mod.tab.modrinth", "🌐 Modrinth");
         
         // InstallWindow
         ru.put("window.install", "[game] Менеджер установок");
@@ -209,14 +190,7 @@ public class LanguageStrings {
         ru.put("button.play", "ИГРАТЬ");
         ru.put("button.stop", "Остановить");
         ru.put("button.folder", "[folder] Папка");
-        ru.put("button.refresh", "[refresh]");
         ru.put("label.ram.example", "Например: 4");
-        
-        // ModWindow
-        ru.put("button.add.mod", "[add] Добавить мод");
-        ru.put("button.delete.mod", "[delete] Удалить");
-        ru.put("button.refresh.mods", "[refresh] Обновить");
-        ru.put("button.open.folder.mods", "[folder] Открыть папку");
         
         // InstanceView stats labels
         ru.put("stat.version", "ВЕРСИЯ");
@@ -473,6 +447,7 @@ public class LanguageStrings {
         ru.put("label.stage.initializing", "Инициализация...");
         ru.put("label.stage.completed", "Завершено");
         ru.put("label.stage.error", "Ошибка");
+        ru.put("label.critical.error", "Критическая ошибка:");
         
         // NewsPanel
         ru.put("news.test", "Beta TEST");
@@ -498,6 +473,7 @@ public class LanguageStrings {
         ru.put("button.folder", "ПАПКА ИГРЫ");
         ru.put("button.mods", "МОДЫ");
         ru.put("recent.title", "Последние сборки");
+        ru.put("recent.empty", "Нет недавних сборок");
         ru.put("button.open", "Открыть лаунчер");
         ru.put("button.exit", "Закрыть лаунчер");
         ru.put("button.hide", "Скрыть лаунчер");
@@ -587,6 +563,7 @@ public class LanguageStrings {
         en.put("button.import", "Import");
         en.put("button.reload", "[refresh] Reload");
         en.put("recent.title", "Latest builds");
+        en.put("recent.empty", "No recent instances");
         en.put("button.open", "Open Launcher");
         en.put("button.exit", "Close Launcher");
         en.put("button.hide", "Hide Launcher");
@@ -615,26 +592,8 @@ public class LanguageStrings {
         en.put("confirm.proceed", "Proceed?");
         en.put("mod.title", "MODIFICATIONS");
         en.put("mod.search.title", "SEARCH MODS");
-        en.put("mod.search", "🔍 Search:");
-        en.put("mod.download", "⬇ Download");
-        en.put("mod.download.url", "📥 Download mod:");
-        en.put("mod.open.folder", "📁 Open folder");
-        en.put("mod.open.modrinth", "🌐 Open in Modrinth");
-        en.put("mod.hint", "💡 Tip: select mod from list and click 'Download' to install");
-        en.put("mod.error.name", "❌ Enter mod name to search");
-        en.put("mod.searching", "🔄 Searching mods: '");
-        en.put("mod.search.error", "❌ SEARCH ERROR");
         en.put("mod.open.error", "Failed to open folder: ");
-        en.put("mod.tab.local", "📦 Local mods");
-        en.put("mod.tab.modrinth", "🌐 Modrinth");
-        en.put("mod.add", "➕ Add mod");
-        en.put("mod.delete", "🗑 Delete");
-        en.put("mod.refresh", "🔄 Refresh");
         en.put("mod.info", "Supported formats: .jar, .zip | Total mods: ");
-        en.put("mod.version.info", "📦 Version: ");
-        en.put("mod.loader", "🔧 Loader: ");
-        en.put("mod.author", "👤 Author: ");
-        en.put("mod.downloads", "⬇ ");
         en.put("mod.downloads.text", " downloads");
         en.put("mod.more", " more");
         en.put("button.settings", "Settings");
@@ -646,7 +605,6 @@ public class LanguageStrings {
         en.put("button.crash.open", "Open crash-report");
         en.put("button.logs.clear", "Clear logs");
         en.put("button.cancel", "Cancel");
-        en.put("label.ready", "● Ready to play");
         en.put("label.status", "Game running...");
         en.put("label.nick.new", "Enter new player nickname:");
         en.put("label.icon", "Build icon:");
@@ -667,6 +625,7 @@ public class LanguageStrings {
         en.put("label.downloading", "Downloading...");
         en.put("label.installed", "Installed!");
         en.put("label.error", "Error");
+        en.put("error", "Error");
         en.put("label.logs", "Installation logging");
         en.put("label.initializing", "Initializing...");
         en.put("label.completed", "Completed");
@@ -685,14 +644,7 @@ public class LanguageStrings {
         en.put("button.play", "PLAY");
         en.put("button.stop", "STOP");
         en.put("button.folder", "Folder");
-        en.put("button.refresh", "🔄");
         en.put("label.ram.example", "For example: 4");
-        
-        // ModWindow
-        en.put("button.add.mod", "➕ Add mod");
-        en.put("button.delete.mod", "🗑 Delete");
-        en.put("button.refresh.mods", "🔄 Refresh");
-        en.put("button.open.folder.mods", "📁 Open folder");
         
         // InstanceView stats labels
         en.put("stat.version", "VERSION");
@@ -935,23 +887,10 @@ public class LanguageStrings {
         en.put("error.select.mod.open", "Select a mod");
         en.put("error.select.mod.delete", "Select a mod to delete");
         
-        en.put("button.refresh.mods", "🔄 Refresh");
-        en.put("button.open.folder.mods", "📁 Open folder");
         
         en.put("mod.title", "MODIFICATIONS");
         en.put("mod.search.title", "SEARCH MODS");
-        en.put("mod.search", "🔍 Search:");
-        en.put("mod.download", "⬇ Download");
-        en.put("mod.download.url", "📥 Download mod:");
-        en.put("mod.open.folder", "📁 Open folder");
-        en.put("mod.open.modrinth", "🌐 Open in Modrinth");
-        en.put("mod.hint", "💡 Tip: select mod from list and click 'Download' to install");
-        en.put("mod.error.name", "❌ Enter mod name to search");
-        en.put("mod.searching", "🔄 Searching mods: '");
-        en.put("mod.search.error", "❌ SEARCH ERROR");
         en.put("mod.open.error", "Failed to open folder: ");
-        en.put("mod.tab.local", "📦 Local mods");
-        en.put("mod.tab.modrinth", "🌐 Modrinth");
         
         // InstallWindow
         en.put("window.install", "Installation Manager");
@@ -977,6 +916,7 @@ public class LanguageStrings {
         en.put("label.stage.initializing", "Initializing...");
         en.put("label.stage.completed", "Completed");
         en.put("label.stage.error", "Error");
+        en.put("label.critical.error", "Critical error:");
         
         // NewsPanel
         en.put("news.test", "Beta TEST");

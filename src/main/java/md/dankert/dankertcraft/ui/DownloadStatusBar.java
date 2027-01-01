@@ -68,18 +68,18 @@ public class DownloadStatusBar extends VBox {
         stageLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
         filesLabel.setStyle("-fx-text-fill: " + Themes.Colors.TEXT_SECONDARY + "; -fx-font-size: 10px; -fx-font-family: monospace; -fx-min-height: 14px; -fx-pref-height: 14px;");
         speedLabel.setStyle("-fx-text-fill: " + Themes.Colors.SUCCESS_COLOR + "; -fx-font-size: 11px; -fx-font-family: monospace;");
-        percentLabel.setStyle("-fx-text-fill: white; -fx-font-weight: bold; -fx-min-width: 45px;");
-        etaLabel.setStyle("-fx-text-fill: #999; -fx-font-size: 11px;");
+        percentLabel.setStyle("-fx-text-fill: " + Themes.Colors.TEXT_ON_DARK + "; -fx-font-weight: bold; -fx-min-width: 45px;");
+        etaLabel.setStyle("-fx-text-fill: " + Themes.Colors.ETA_TEXT + "; -fx-font-size: 11px;");
         etaLabel.setVisible(false);
         etaLabel.setManaged(true);
 
-        String btnStyle = "-fx-background-color: " + Themes.Colors.BUTTON_INFO + "; -fx-text-fill: white; -fx-cursor: hand; -fx-background-radius: 4; -fx-padding: 5 10 5 10; -fx-font-size: 11px;";
+        String btnStyle = "-fx-background-color: " + Themes.Colors.BUTTON_INFO + "; -fx-text-fill: " + Themes.Colors.TEXT_ON_DARK + "; -fx-cursor: hand; -fx-background-radius: 4; -fx-padding: 5 10 5 10; -fx-font-size: 11px;";
         logBtn.setStyle(btnStyle);
-        cancelBtn.setStyle("-fx-background-color: " + Themes.Colors.BUTTON_DANGER + "; -fx-text-fill: white; -fx-cursor: hand; -fx-background-radius: 4; -fx-padding: 5 10 5 10; -fx-font-size: 11px;");
+        cancelBtn.setStyle("-fx-background-color: " + Themes.Colors.BUTTON_DANGER + "; -fx-text-fill: " + Themes.Colors.TEXT_ON_DARK + "; -fx-cursor: hand; -fx-background-radius: 4; -fx-padding: 5 10 5 10; -fx-font-size: 11px;");
         retryBtn.setText("Повторить");
         closeErrorBtn.setText(t("close"));
         retryBtn.setStyle(btnStyle);
-        closeErrorBtn.setStyle("-fx-background-color: " + Themes.Colors.BUTTON_DANGER + "; -fx-text-fill: white; -fx-cursor: hand; -fx-background-radius: 4; -fx-padding: 5 10 5 10; -fx-font-size: 11px;");
+        closeErrorBtn.setStyle("-fx-background-color: " + Themes.Colors.BUTTON_DANGER + "; -fx-text-fill: " + Themes.Colors.TEXT_ON_DARK + "; -fx-cursor: hand; -fx-background-radius: 4; -fx-padding: 5 10 5 10; -fx-font-size: 11px;");
         retryBtn.setMinWidth(Region.USE_PREF_SIZE);
         closeErrorBtn.setMinWidth(Region.USE_PREF_SIZE);
         retryBtn.setVisible(false);
@@ -131,11 +131,11 @@ logArea.setStyle("-fx-control-inner-background: " + Themes.Colors.BG_SECONDARY +
                 buttonBox.setAlignment(Pos.CENTER_RIGHT);
                 
                 Button clearBtn = new Button("Очистить");
-                    clearBtn.setStyle("-fx-background-color: " + Themes.Colors.BUTTON_SECONDARY + "; -fx-text-fill: white; -fx-cursor: hand; -fx-padding: 5 15 5 15;");
+                    clearBtn.setStyle("-fx-background-color: " + Themes.Colors.BUTTON_SECONDARY + "; -fx-text-fill: " + Themes.Colors.TEXT_ON_DARK + "; -fx-cursor: hand; -fx-padding: 5 15 5 15;");
                 clearBtn.setOnAction(ae -> logArea.clear());
                 
                 Button copyBtn = new Button("Копировать");
-                copyBtn.setStyle("-fx-background-color: " + Themes.Colors.BUTTON_SECONDARY + "; -fx-text-fill: white; -fx-cursor: hand; -fx-padding: 5 15 5 15;");
+                copyBtn.setStyle("-fx-background-color: " + Themes.Colors.BUTTON_SECONDARY + "; -fx-text-fill: " + Themes.Colors.TEXT_ON_DARK + "; -fx-cursor: hand; -fx-padding: 5 15 5 15;");
                 copyBtn.setOnAction(ae -> {
                     String text = logArea.getSelectedText();
                     if (text == null || text.isEmpty()) {
@@ -295,7 +295,7 @@ logArea.setStyle("-fx-control-inner-background: " + Themes.Colors.BG_SECONDARY +
         
         // Сбросить значения и стили всех элементов
         percentLabel.setText("0%");
-        stageLabel.setStyle("-fx-text-fill: #aaa; -fx-font-size: 11px;");
+        stageLabel.setStyle("-fx-text-fill: " + Themes.Colors.STAGE_TEXT + "; -fx-font-size: 11px;");
         detailsLabel.setText("—");
         etaLabel.setText("");
         etaLabel.setVisible(false);

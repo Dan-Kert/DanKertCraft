@@ -57,7 +57,7 @@ public class LogWindow {
         statusLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold;");
         
         Label descriptionLabel = new Label(IconProvider.extractText(t("label.logs.hint")));
-        descriptionLabel.setStyle("-fx-text-fill: #95a5a6; -fx-font-size: 11px;");
+        descriptionLabel.setStyle("-fx-text-fill: " + Themes.Colors.LOG_DESCRIPTION + "; -fx-font-size: 11px;");
         descriptionLabel.setWrapText(true);
 
         // Кнопки управления
@@ -250,8 +250,8 @@ public class LogWindow {
             
             TextArea crashArea = new TextArea(content);
             crashArea.setEditable(false);
-            crashArea.setStyle("-fx-control-inner-background: #0f0f0f; " +
-                    "-fx-text-fill: #e74c3c; " +
+            crashArea.setStyle("-fx-control-inner-background: " + Themes.Colors.CRASH_BACKGROUND + "; " +
+                    "-fx-text-fill: " + Themes.Colors.LEGACY_ERROR + "; " +
                     "-fx-font-family: 'Monospaced'; " +
                     "-fx-font-size: 10px;");
             

@@ -19,6 +19,7 @@ public class Themes {
 
         public static final String TEXT_PRIMARY = "#e6edf3";      // Основной текст
         public static final String TEXT_SECONDARY = "#8b949e";    // Вторичный текст
+        public static final String TEXT_ON_DARK = "#ffffff";
 
         public static final String BORDER_COLOR = "#30363d";      // Границы
         public static final String BUTTON_PRIMARY = "#238636";    // Основная кнопка (зеленая)
@@ -33,6 +34,25 @@ public class Themes {
         public static final String ERROR_COLOR = "#f85149";       // Ошибка
         public static final String WARNING_COLOR = "#d29922";     // Предупреждение
         public static final String SUCCESS_COLOR = "#238636";     // Успех (зеленый, идентичен BUTTON_PRIMARY)
+
+        public static final String INSTANCE_INFO_BORDER = "#252525";
+        public static final String SAVE_BUTTON_GREEN = "#27ae60";
+        public static final String LOG_DESCRIPTION = "#95a5a6";
+        public static final String CRASH_BACKGROUND = "#0f0f0f";
+        public static final String LEGACY_ERROR = "#e74c3c";
+        public static final String ETA_TEXT = "#999";
+        public static final String STAGE_TEXT = "#aaa";
+        public static final String ICON_SELECTOR_BORDER = "#333";
+
+        public static final String NEWS_GRADIENT_START = "#1e3c72";
+        public static final String NEWS_GRADIENT_MIDDLE = "#2a5298";
+        public static final String NEWS_GRADIENT_END = "#0f2027";
+        public static final String NEWS_HOVER_GRADIENT_START = "#244a8d";
+        public static final String NEWS_HOVER_GRADIENT_MIDDLE = "#3462b4";
+        public static final String NEWS_HOVER_GRADIENT_END = "#162d36";
+        public static final String NEWS_BORDER = "rgba(255,255,255,0.1)";
+        public static final String NEWS_BORDER_HOVER = "rgba(255,255,255,0.3)";
+        public static final String NEWS_TITLE_SHADOW = "rgba(0,0,0,0.3)";
     }
 
     // ==========================================
@@ -80,13 +100,16 @@ public class Themes {
                 ".text-field, .text-area, .combo-box { -fx-text-fill: " + Colors.TEXT_PRIMARY + "; -fx-prompt-text-fill: " + Colors.TEXT_SECONDARY + "; } " +
                 ".text-field:disabled, .text-area:disabled, .combo-box:disabled, .button:disabled, .check-box:disabled, .radio-button:disabled { -fx-opacity: 0.72; -fx-text-fill: " + Colors.TEXT_SECONDARY + "; } " +
                 ".check-box .text, .radio-button .text { -fx-fill: " + Colors.TEXT_PRIMARY + "; -fx-text-fill: " + Colors.TEXT_PRIMARY + "; } " +
-                ".combo-box .list-cell, .combo-box-popup .list-view, .combo-box-popup .list-cell, .tooltip, .context-menu, .menu-item .label { -fx-text-fill: " + Colors.TEXT_PRIMARY + "; -fx-background-color: " + Colors.BG_SECONDARY + "; } " +
+                ".combo-box .list-cell, .combo-box-popup .list-view, .combo-box-popup .list-cell, .tooltip, .context-menu { -fx-text-fill: " + Colors.TEXT_PRIMARY + "; -fx-background-color: " + Colors.BG_SECONDARY + "; } " +
+                ".context-menu { -fx-border-color: " + Colors.BORDER_COLOR + "; -fx-padding: 0; } " +
+                ".menu-item { -fx-background-color: " + Colors.BG_SECONDARY + "; -fx-padding: 8 12; } " +
+                ".menu-item .label { -fx-background-color: transparent; -fx-text-fill: " + Colors.TEXT_PRIMARY + "; } " +
+                ".menu-item:focused, .menu-item:hover { -fx-background-color: " + Colors.BG_TERTIARY + "; } " +
+                ".menu-item:focused .label, .menu-item:hover .label { -fx-background-color: transparent; } " +
                 ".instance-settings-menu { -fx-background-color: " + Colors.BG_PRIMARY + "; -fx-border-color: " + Colors.BORDER_COLOR + "; -fx-border-radius: 5; -fx-background-radius: 5; -fx-padding: 0; } " +
-                ".instance-settings-menu .menu-item { -fx-background-color: transparent; -fx-padding: 10 20; } " +
-                ".instance-settings-menu .menu-item .label { -fx-background-color: transparent; -fx-text-fill: " + Colors.TEXT_PRIMARY + "; -fx-font-size: 13px; } " +
+                ".instance-settings-menu .menu-item { -fx-padding: 10 20; } " +
+                ".instance-settings-menu .menu-item .label { -fx-font-size: 13px; } " +
                 ".instance-settings-menu .menu-item .graphic-container, .instance-settings-menu .menu-item .left-container { -fx-background-color: transparent; } " +
-                ".instance-settings-menu .menu-item:focused, .instance-settings-menu .menu-item:hover { -fx-background-color: " + Colors.BG_TERTIARY + "; } " +
-                ".instance-settings-menu .menu-item:focused .label, .instance-settings-menu .menu-item:hover .label { -fx-background-color: transparent; } " +
                 ".instance-settings-menu .danger-menu-item .label { -fx-text-fill: " + Colors.ERROR_COLOR + "; } " +
                 ".instance-settings-menu .separator .line { -fx-border-color: " + Colors.BORDER_COLOR + "; -fx-border-width: 1 0 0 0; } " +
                 ".hyperlink { -fx-text-fill: " + Colors.ACCENT_COLOR + "; } " +
@@ -129,6 +152,7 @@ public class Themes {
                 "} " +
                 ".combo-box-popup .list-cell:hover, .combo-box-popup .list-cell:selected { " +
                 "-fx-background-color: " + Colors.BG_TERTIARY + "; -fx-text-fill: " + Colors.TEXT_PRIMARY + "; } " +
+                ".combo-box-popup .list-cell { -fx-padding: 10; } " +
 
                 ".list-view { " +
                 "-fx-background-color: " + Colors.BG_PRIMARY + "; " +
