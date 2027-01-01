@@ -157,6 +157,67 @@ public class LanguageStrings {
         ru.put("label.version.info", "Версия не установлена или не выбрана!");
         ru.put("label.version.desc", "Сначала скачайте и запустите версию в главном меню,\nчтобы создать необходимые файлы для модов.");
         ru.put("label.searching", "Поиск...");
+        ru.put("neoforge.versions.loading", "Загрузка версий NeoForge...");
+        ru.put("neoforge.versions.error", "Не удалось загрузить версии NeoForge.");
+        ru.put("forge.versions.loading", "Загрузка версий Forge...");
+        ru.put("forge.versions.error", "Не удалось загрузить версии Forge.");
+        ru.put("forge.versions.load.failed.log", "Не удалось загрузить версии Forge: %s");
+        ru.put("neoforge.versions.load.failed.log", "Не удалось загрузить версии NeoForge: %s");
+        ru.put("forge.metadata.empty", "Список версий Forge пуст.");
+        ru.put("forge.coordinate.invalid", "Некорректная координата версии Forge.");
+        ru.put("profile.arguments.unresolved.removed", "Удалены неразрешённые параметры JVM: %s");
+        ru.put("profile.arguments.unresolved.one", "Не разрешён параметр JVM: %s");
+        ru.put("forge.metadata.failed", "Не удалось получить список версий Forge.");
+        ru.put("forge.promotions.failed", "Не удалось получить рекомендуемые версии Forge: %s");
+        ru.put("forge.cache.stale", "Используется сохранённый список Forge; обновление не удалось: %s");
+        ru.put("forge.cache.write", "Не удалось сохранить список версий Forge: %s");
+        ru.put("forge.unsupported", "Forge поддерживает Minecraft начиная с %2$s (выбрано %1$s).");
+        ru.put("forge.version.none", "Для Minecraft %s не найдена версия Forge.");
+        ru.put("forge.version.mismatch", "Версия Forge %s не подходит для Minecraft %s.");
+        ru.put("forge.version.invalid", "Некорректная версия Forge.");
+        ru.put("forge.mc.version.invalid", "Некорректная версия Minecraft для профиля Forge.");
+        ru.put("forge.profile.invalid", "Кэшированный профиль Forge %s повреждён.");
+        ru.put("forge.profile.inspect", "Не удалось проверить кэшированный профиль Forge: %s");
+        ru.put("forge.config.read", "Не удалось прочитать версию Forge из настроек сборки: %s");
+        ru.put("forge.config.write", "Не удалось сохранить версию Forge в настройках сборки: %s");
+        ru.put("loader.installer.game.mismatch", "Установщик %1$s предназначен для Minecraft %2$s, ожидалась версия %3$s.");
+        ru.put("loader.installer.output.missing", "Установщик %1$s не создал профиль %2$s.");
+        ru.put("loader.network.redirects.exceeded", "Превышено допустимое число перенаправлений.");
+        ru.put("loader.network.host.required", "Для безопасной загрузки необходимо указать разрешённый хост.");
+        ru.put("loader.network.https.downgrade", "Запрещено перенаправление с HTTPS на незащищённое соединение.");
+        ru.put("loader.network.http.status", "Ошибка сетевого запроса: HTTP %d.");
+        ru.put("loader.network.cancelled", "Загрузка прервана.");
+        ru.put("loader.network.size.exceeded", "Загрузка превысила допустимый размер %d байт.");
+        ru.put("loader.network.size.mismatch", "Размер загрузки не совпадает: ожидалось %d байт, получено %d.");
+        ru.put("loader.network.hash.mismatch", "Проверка %s не пройдена: ожидалось %s, получено %s.");
+        ru.put("loader.installer.start", "Запуск установщика %s");
+        ru.put("loader.installer.failure", "Установщик %s завершился с ошибкой (код %d): %s");
+        ru.put("loader.installer.timeout", "Установщик %s превысил лимит времени (%d мин.) и был остановлен.");
+        ru.put("loader.installer.cancelled", "Установка %s отменена.");
+        ru.put("loader.installer.no.details", "подробности отсутствуют");
+        ru.put("loader.installer.checksum.invalid", "Не удалось получить корректную SHA-1-сумму установщика %s.");
+        ru.put("loader.installer.vanilla.missing", "Не найдены файлы Minecraft %2$s для установки %1$s.");
+        ru.put("loader.installer.profile.missing", "В установщике %s отсутствует install_profile.json.");
+        ru.put("loader.installer.profile.invalid", "Установщик %s содержит некорректный install_profile.json.");
+        ru.put("loader.installer.log.read.error", "Не удалось прочитать вывод установщика %s.");
+        ru.put("loader.profile.invalid", "Профиль %2$s загрузчика %1$s некорректен.");
+        ru.put("loader.libraries.missing", "После установки %s остались отсутствующие библиотеки.");
+        ru.put("loader.url-less.no-path", "В профиле %s у библиотеки без URL не указан путь.");
+        ru.put("loader.url-less.missing", "Установщик %1$s не создал библиотеку без URL: %2$s");
+        ru.put("loader.url-less.bad-sha1", "Библиотека %2$s, созданная установщиком %1$s, не прошла проверку SHA-1.");
+        ru.put("loader.url.rejected", "Загрузка разрешена только с официального HTTPS-хоста %s.");
+        ru.put("neoforge.versions.invalid", "Сервер NeoForge вернул некорректный список версий.");
+        ru.put("neoforge.versions.empty", "Сервер NeoForge вернул пустой список версий.");
+        ru.put("neoforge.versions.failed", "Не удалось получить список версий NeoForge.");
+        ru.put("neoforge.cache.write", "Не удалось сохранить список версий NeoForge: %s");
+        ru.put("neoforge.cache.stale", "Используется сохранённый список NeoForge; обновление не удалось: %s");
+        ru.put("neoforge.unsupported", "Для Minecraft %s не поддерживается эта версия NeoForge.");
+        ru.put("neoforge.version.none", "Не найдена версия NeoForge для Minecraft %s.");
+        ru.put("neoforge.version.mismatch", "Версия NeoForge %s не подходит для Minecraft %s.");
+        ru.put("neoforge.profile.inspect", "Не удалось проверить кэшированный профиль NeoForge: %s");
+        ru.put("neoforge.version.invalid", "Некорректная версия NeoForge.");
+        ru.put("neoforge.config.read", "Не удалось прочитать версию NeoForge из настроек сборки: %s");
+        ru.put("neoforge.config.write", "Не удалось сохранить версию NeoForge в настройках сборки: %s");
         ru.put("label.not.found", "Ничего не найдено для ");
         ru.put("label.downloading", "Загрузка...");
         ru.put("label.installed", "Установлено!");
@@ -478,6 +539,15 @@ public class LanguageStrings {
         ru.put("button.exit", "Закрыть лаунчер");
         ru.put("button.hide", "Скрыть лаунчер");
         ru.put("button.hide", "Скрыть лаунчер");
+        ru.put("neoforge.modern.list.failed", "Не удалось загрузить современный список NeoForge: %s");
+        ru.put("neoforge.legacy.list.failed", "Не удалось загрузить список NeoForge 1.20.1: %s");
+        ru.put("neoforge.legacy.list.empty", "Список legacy NeoForge для 1.20.1 пуст.");
+        ru.put("loader.config.read", "Не удалось прочитать версию загрузчика из настроек сборки: %s");
+        ru.put("loader.config.write", "Не удалось сохранить версию загрузчика в настройках сборки: %s");
+        ru.put("minecraft.installer.loader.start", "Установка профиля %1$s для Minecraft %2$s");
+        ru.put("minecraft.installer.cancelled", "Установка загрузчика отменена.");
+        ru.put("java.old.auto.selected", "Для старой версии автоматически используется Java");
+        ru.put("java.old.runtime.missing", "Не удалось найти подходящую установку Java для старой версии Minecraft:");
         
         // Английские переводы
         Map<String, String> en = new HashMap<>();
@@ -621,6 +691,67 @@ public class LanguageStrings {
         en.put("label.version.info", "Version not installed or selected!");
         en.put("label.version.desc", "First download and run a version in the main menu\nto create the necessary mod files.");
         en.put("label.searching", "Searching...");
+        en.put("neoforge.versions.loading", "Loading NeoForge versions...");
+        en.put("neoforge.versions.error", "Could not load NeoForge versions.");
+        en.put("forge.versions.loading", "Loading Forge versions...");
+        en.put("forge.versions.error", "Could not load Forge versions.");
+        en.put("forge.versions.load.failed.log", "Could not load Forge versions: %s");
+        en.put("neoforge.versions.load.failed.log", "Could not load NeoForge versions: %s");
+        en.put("forge.metadata.empty", "The Forge version list is empty.");
+        en.put("forge.coordinate.invalid", "Invalid Forge version coordinate.");
+        en.put("profile.arguments.unresolved.removed", "Removed unresolved JVM placeholders: %s");
+        en.put("profile.arguments.unresolved.one", "Unresolved JVM placeholder: %s");
+        en.put("forge.metadata.failed", "Could not retrieve the Forge version list.");
+        en.put("forge.promotions.failed", "Could not retrieve Forge promotions: %s");
+        en.put("forge.cache.stale", "Using the cached Forge list; refresh failed: %s");
+        en.put("forge.cache.write", "Could not save the Forge version list: %s");
+        en.put("forge.unsupported", "Forge supports Minecraft %2$s and newer (selected %1$s).");
+        en.put("forge.version.none", "No Forge version was found for Minecraft %s.");
+        en.put("forge.version.mismatch", "Forge version %s does not match Minecraft %s.");
+        en.put("forge.version.invalid", "Invalid Forge version.");
+        en.put("forge.mc.version.invalid", "Invalid Minecraft version for a Forge profile.");
+        en.put("forge.profile.invalid", "Cached Forge profile %s is invalid.");
+        en.put("forge.profile.inspect", "Could not inspect cached Forge profile: %s");
+        en.put("forge.config.read", "Could not read the Forge version from instance settings: %s");
+        en.put("forge.config.write", "Could not save the Forge version to instance settings: %s");
+        en.put("loader.installer.game.mismatch", "%1$s installer targets Minecraft %2$s; expected %3$s.");
+        en.put("loader.installer.output.missing", "%1$s installer did not create profile %2$s.");
+        en.put("loader.network.redirects.exceeded", "The maximum number of redirects was exceeded.");
+        en.put("loader.network.host.required", "An allowed host is required for secure downloads.");
+        en.put("loader.network.https.downgrade", "Redirects from HTTPS to an insecure connection are forbidden.");
+        en.put("loader.network.http.status", "Network request failed: HTTP %d.");
+        en.put("loader.network.cancelled", "Download was cancelled.");
+        en.put("loader.network.size.exceeded", "Download exceeded the maximum size of %d bytes.");
+        en.put("loader.network.size.mismatch", "Download size mismatch: expected %d bytes, received %d.");
+        en.put("loader.network.hash.mismatch", "%s validation failed: expected %s, got %s.");
+        en.put("loader.installer.start", "Starting %s installer");
+        en.put("loader.installer.failure", "%s installer failed (code %d): %s");
+        en.put("loader.installer.timeout", "%s installer exceeded the time limit (%d min) and was stopped.");
+        en.put("loader.installer.cancelled", "%s installation was cancelled.");
+        en.put("loader.installer.no.details", "no details available");
+        en.put("loader.installer.checksum.invalid", "Could not retrieve a valid SHA-1 checksum for the %s installer.");
+        en.put("loader.installer.vanilla.missing", "Minecraft %2$s files are missing for the %1$s installation.");
+        en.put("loader.installer.profile.missing", "%s installer is missing install_profile.json.");
+        en.put("loader.installer.profile.invalid", "%s installer contains an invalid install_profile.json.");
+        en.put("loader.installer.log.read.error", "Could not read %s installer output.");
+        en.put("loader.profile.invalid", "%s profile %s is invalid.");
+        en.put("loader.libraries.missing", "Some libraries are still missing after %s installation.");
+        en.put("loader.url-less.no-path", "%s profile has no path for a library without a URL.");
+        en.put("loader.url-less.missing", "%s installer did not create URL-less library: %s");
+        en.put("loader.url-less.bad-sha1", "%s installer-created library failed SHA-1 validation: %s");
+        en.put("loader.url.rejected", "Downloads are allowed only from official HTTPS host %s.");
+        en.put("neoforge.versions.invalid", "NeoForge returned an invalid version list.");
+        en.put("neoforge.versions.empty", "NeoForge returned an empty version list.");
+        en.put("neoforge.versions.failed", "Could not retrieve the NeoForge version list.");
+        en.put("neoforge.cache.write", "Could not save the NeoForge version list: %s");
+        en.put("neoforge.cache.stale", "Using the cached NeoForge list; refresh failed: %s");
+        en.put("neoforge.unsupported", "This NeoForge version does not support Minecraft %s.");
+        en.put("neoforge.version.none", "No NeoForge version was found for Minecraft %s.");
+        en.put("neoforge.version.mismatch", "NeoForge version %s does not match Minecraft %s.");
+        en.put("neoforge.profile.inspect", "Could not inspect cached NeoForge profile: %s");
+        en.put("neoforge.version.invalid", "Invalid NeoForge version.");
+        en.put("neoforge.config.read", "Could not read the NeoForge version from instance settings: %s");
+        en.put("neoforge.config.write", "Could not save the NeoForge version to instance settings: %s");
         en.put("label.not.found", "Nothing found for ");
         en.put("label.downloading", "Downloading...");
         en.put("label.installed", "Installed!");
@@ -827,120 +958,41 @@ public class LanguageStrings {
         en.put("progress.syncing.assets", "Syncing assets");
         en.put("progress.waiting.assets", "Assets");
         
-        // ModUI
-        en.put("label.no.mods", "No mods installed");
-        en.put("label.supported.formats", "Supported formats");
-        en.put("label.mod.version", "Version");
-        en.put("label.mod.loader", "Mod loader");
-        en.put("label.mod.for", "For");
-        en.put("label.mod.downloads", "Downloads");
-        
-        // InstallWindow
-        en.put("label.select.version", "Select game version");
-        
-        // Sidebar
-        en.put("sidebar.home", "Home (Hold: Settings)");
-        en.put("sidebar.add.version", "Add new version");
-        
-        // InstallWindow errors
-        en.put("error.fill.all.fields", "Fill all fields (Name, Nickname, RAM)");
-        en.put("error.select.version", "Select game version");
-        en.put("error.build.already.exists", "Build already exists!");
-        en.put("error.connection", "Connection error");
-        
-        // IconSelector
-        en.put("window.choose.icon", "Choose build icon");
-        en.put("dialog.select.image", "Select an image");
-        en.put("filter.images", "Images");
-        
-        // InstanceView
-        en.put("window.rename.nick", "Change nickname");
-        en.put("window.settings", "Settings: ");
-        en.put("notification.export.success", "Build exported successfully");
-        en.put("notification.export.content", "File saved");
+        en.put("neoforge.modern.list.failed", "Could not load the modern NeoForge version list: %s");
+        en.put("neoforge.legacy.list.failed", "Could not load the NeoForge 1.20.1 version list: %s");
+        en.put("neoforge.legacy.list.empty", "The NeoForge 1.20.1 legacy version list is empty.");
+        en.put("loader.config.read", "Could not read the loader version from instance settings: %s");
+        en.put("loader.config.write", "Could not save the loader version to instance settings: %s");
+        en.put("minecraft.installer.loader.start", "Installing the %1$s profile for Minecraft %2$s");
+        en.put("minecraft.installer.cancelled", "Loader installation was cancelled.");
+        en.put("java.old.auto.selected", "Java is automatically selected for this older version:");
+        en.put("java.old.runtime.missing", "Could not find a suitable Java runtime for this older Minecraft version:");
+        en.put("button.clear.logs", "[delete] Clear logs");
+        en.put("button.copy.logs", "[clipboard] Copy logs");
         en.put("button.export.open.folder", "Open folder");
-        en.put("notification.export.includes", "File includes:");
-        en.put("notification.export.config", "• Build configuration");
-        en.put("notification.export.saves", "• All game saves");
-        en.put("notification.export.mods", "• All installed mods");
-        en.put("notification.export.mods.config", "• Mod configuration");
-        en.put("notification.export.options", "• Game settings (options.txt)");
-        en.put("notification.export.share", "You can share this file with friends.");
-        en.put("notification.export.import", "They can import the build with all saves!");
-        en.put("error.export", "Error exporting build");
-        
-        // ModUI
-        en.put("window.install.mods", "Install mods");
-        
-        // ModWindow
-        en.put("window.manage.mods", "Manage mods: ");
-        
-        // LogWindow
-        en.put("window.logs", "Log console: ");
-        en.put("window.download.logs", "Download status and logging");
-        
-        // ModWindow
-        en.put("notification.success", "Success");
-        en.put("dialog.select.mod", "Select mod");
-        en.put("notification.delete", "Delete");
-        en.put("error.select.mod.download", "Select a mod to download");
-        en.put("error.select.mod.open", "Select a mod");
-        en.put("error.select.mod.delete", "Select a mod to delete");
-        
-        
-        en.put("mod.title", "MODIFICATIONS");
-        en.put("mod.search.title", "SEARCH MODS");
-        en.put("mod.open.error", "Failed to open folder: ");
-        
-        // InstallWindow
-        en.put("window.install", "Installation Manager");
-        en.put("button.choose.icon", "Choose icon");
-        en.put("label.build.icon", "Build icon:");
-        en.put("label.build.name", "Build name:");
-        en.put("label.nickname", "Nickname:");
+        en.put("dialog.select.image", "Select an image");
+        en.put("error.export", "Failed to export the instance");
+        en.put("error.fill.all.fields", "Fill in all fields (Name, Nickname, RAM)");
+        en.put("error.select.version", "Select a Minecraft version");
+        en.put("filter.images", "Images");
+        en.put("label.build.name", "Instance name:");
+        en.put("label.critical.error", "Critical error:");
+        en.put("label.logs.hint", "[info] Launch and application logs are shown here.");
         en.put("label.ram", "RAM (GB):");
-        en.put("label.java.version", "Java version:");
-        en.put("button.install", "INSTALL");
-        
-        // LogWindow
-        en.put("button.copy.logs", "Copy logs");
-        en.put("button.clear.logs", "Clear logs");
-        en.put("label.logs.hint", "All game launch and runtime logs are displayed here.");
-        en.put("label.logs.copied", "Logs copied to clipboard");
-        
-        // IconSelector
-        en.put("button.add.icon", "Add custom icon");
-        en.put("window.icon.select", "Select build icon");
-        
-        // DownloadStatusBar
-        en.put("label.stage.initializing", "Initializing...");
+        en.put("label.ready", "Ready to play");
         en.put("label.stage.completed", "Completed");
         en.put("label.stage.error", "Error");
-        en.put("label.critical.error", "Critical error:");
-        
-        // NewsPanel
+        en.put("label.stage.initializing", "Initializing...");
         en.put("news.test", "Beta TEST");
-
-        // InstanceView
-        en.put("button.settings", "Settings");
-        en.put("menu.edit_icon", "Change Icon");
-        en.put("menu.edit_params", "Edit RAM / Java");
-        en.put("menu.change_nickname", "Change Nickname");
-        en.put("menu.export_zip", "Export Build");
-        en.put("menu.delete_instance", "Delete Instance");
-        en.put("label.ready", "Ready to play");
-        en.put("label.hours_short", "h.");
-
-        en.put("stat.version", "Version");
-        en.put("stat.engine", "Engine");
-        en.put("stat.memory", "Memory");
-        en.put("stat.java", "Java");
-        en.put("stat.launches", "Launches");
-        en.put("stat.playtime", "Playtime");
-
-        en.put("button.play", "PLAY");
-        en.put("button.folder", "FOLDER");
-        en.put("button.mods", "MODS");
+        en.put("notification.export.content", "File saved");
+        en.put("notification.export.success", "Instance exported successfully");
+        en.put("sidebar.add.version", "Add a new version");
+        en.put("sidebar.home", "Home (hold for Settings)");
+        en.put("window.choose.icon", "Choose an instance icon");
+        en.put("window.download.logs", "Download status and logs");
+        en.put("window.logs", "Log console: ");
+        en.put("window.rename.nick", "Change nickname");
+        en.put("window.settings", "Settings: ");
         
         translations.put(ConfigManager.LANGUAGE_RUSSIAN, ru);
         translations.put(ConfigManager.LANGUAGE_ENGLISH, en);
@@ -1069,6 +1121,7 @@ public class LanguageStrings {
     }
     
     /**
+
      * Получить StringProperty для текстового элемента.
      * Это простой способ привязать текст компонента к системе перевода.
      * 

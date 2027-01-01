@@ -52,14 +52,35 @@ public class JavaService {
         try {
             String clean = minecraftVersion.replaceAll("[^0-9.]", "");
             String[] parts = clean.split("\\.");
+            if (parts.length >= 1) {
+                int major = Integer.parseInt(parts[0]);
+                if (major >= 26) return 25;
+            }
             if (parts.length >= 2) {
                 int minor = Integer.parseInt(parts[1]);
-                if (minor >= 21) return 21;
-                if (minor >= 17) return 17;
-                if (minor >= 12) return 11;
+                if ("1".equals(parts[0])) {
+                    int patch = parts.length >= 3 ? Integer.parseInt(parts[2]) : 0;
+                    if (minor > 20 || (minor == 20 && patch >= 5)) return 21;
+                    if (minor == 20 || minor == 19 || minor == 18) return 17;
+                    if (minor == 17) return 16;
+                    if (minor >= 12) return 8;
+                }
             }
         } catch (Exception ignored) {}
         return 8;
+    }
+
+    public int determineRequiredJavaVersionForLoader(String minecraftVersion, LoaderType loader) {
+        if (loader == LoaderType.FORGE) {
+            if (minecraftVersion == null) return 17;
+            if (minecraftVersion.matches("^1\\.(13|14|15|16)(\\.[0-9]+)?$")) return 8;
+            if (minecraftVersion.matches("^1\\.17(\\.[0-9]+)?$")) return 16;
+                if (minecraftVersion.matches("^1\\.(18|19)(\\.[0-9]+)?$")) return 17;
+                if (minecraftVersion.matches("^1\\.20(\\.[0-4])?$")) return 17;
+                if (minecraftVersion.matches("^1\\.20\\.[5-9][0-9]*$")
+                    || minecraftVersion.matches("^1\\.(2[1-9]|[3-9][0-9])(\\.[0-9]+)?$")) return 21;
+        }
+        return determineRequiredJavaVersion(minecraftVersion);
     }
 
     public String installJavaRuntime(int version) throws IOException {

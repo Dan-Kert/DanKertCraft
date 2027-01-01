@@ -5,6 +5,7 @@ import md.dankert.dankertcraft.utils.LogService;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import md.dankert.dankertcraft.core.LoaderType;
 
 import java.io.File;
 import java.nio.file.Files;
@@ -95,6 +96,17 @@ public class InstanceConfigHelper {
      */
     public static String getInstanceType(JsonObject config) {
         return config.has("type") ? config.get("type").getAsString() : "Vanilla";
+    }
+
+    public static String getLoaderVersion(JsonObject config, LoaderType type) {
+        if (config == null || type == null) return null;
+        String key = type == LoaderType.FABRIC ? "fabricLoader" : "loaderVersion";
+        return config.has(key) && !config.get(key).isJsonNull() ? config.get(key).getAsString() : null;
+    }
+
+    public static void setLoaderVersion(JsonObject config, LoaderType type, String version) {
+        if (config == null || type == null) return;
+        config.addProperty(type == LoaderType.FABRIC ? "fabricLoader" : "loaderVersion", version);
     }
 
     /**

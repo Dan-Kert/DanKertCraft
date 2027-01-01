@@ -38,7 +38,7 @@ public class MinecraftInstaller {
     private volatile List<CacheManager.VersionEntry> cachedVersionEntries = Collections.emptyList();
     private volatile long versionEntriesLoadedAt;
     private static final long VERSION_ENTRIES_SESSION_TTL_MS = 30 * 60 * 1000L;
-    public enum InstallType { VANILLA, FABRIC }
+    public enum InstallType { VANILLA, FABRIC, FORGE, NEOFORGE }
 
     private static MinecraftInstaller instance; // Singleton
     private final String workDir;
@@ -231,6 +231,22 @@ public class MinecraftInstaller {
                 throw error;
             }
             if (operation.isCancelled()) throw new java.util.concurrent.CancellationException("Установка отменена");
+        }
+
+        if (type == InstallType.FORGE || type == InstallType.NEOFORGE) {
+            LoaderType loaderType = type == InstallType.FORGE ? LoaderType.FORGE : LoaderType.NEOFORGE;
+            LoaderManager loaderManager = LoaderManagers.forType(loaderType, workDir);
+            LogService.info("[MinecraftInstaller] " + String.format(java.util.Locale.ROOT,
+                    LanguageStrings.get("minecraft.installer.loader.start"), loaderType.displayName(), version));
+            try {
+                loaderManager.prepare(version, null, instanceName, operation);
+            } catch (IOException error) {
+                if (operation.isCancelled()) throw new java.util.concurrent.CancellationException(
+                        LanguageStrings.get("minecraft.installer.cancelled"));
+                throw error;
+            }
+            if (operation.isCancelled()) throw new java.util.concurrent.CancellationException(
+                    LanguageStrings.get("minecraft.installer.cancelled"));
         }
 
         // Установка Java с учётом выбора пользователя, после загрузки JSON версии
@@ -701,6 +717,10 @@ public class MinecraftInstaller {
         return setupJavaRuntime(mcVersion, listener, null);
     }
 
+    public String ensureJavaForMinecraft(String mcVersion, ProgressListener listener, InstallContext context) throws IOException {
+        return setupJavaRuntime(mcVersion, listener, context);
+    }
+
     private String setupJavaRuntime(String mcVersion, ProgressListener listener, InstallContext context) throws IOException {
         int requiredVer = getRequiredJavaVersion(mcVersion);
         LogService.info("[MinecraftInstaller] Требуется Java " + requiredVer + " для Minecraft " + mcVersion);
@@ -801,6 +821,9 @@ public class MinecraftInstaller {
                     int minor = Integer.parseInt(parts[1]);
                     int patch = parts.length >= 3 ? Integer.parseInt(parts[2]) : 0;
                     if (minor > 20 || (minor == 20 && patch >= 5)) return 21;
+                    if (minor == 17) return 16;
+                    if (minor == 18 || minor == 19) return 17;
+                    if (minor == 20) return 17;
                     if (minor < 17) return 8;
                 }
                 if (parts.length >= 2) {
@@ -951,24 +974,25 @@ public class MinecraftInstaller {
 
     private void waitForFinish(ExecutorService executor, String label, InstallContext context) {
         executor.shutdown();
+        boolean interrupted = false;
         try {
             while (!executor.isTerminated()) {
                 if (context.isCancelled()) {
                     executor.shutdownNow();
                     NetworkService.cancelDownloads(context);
-                    if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
-                        LogService.warn("[MinecraftInstaller] Некоторые потоки загрузки завершаются после отмены");
-                    }
-                    return;
                 }
-                executor.awaitTermination(500, TimeUnit.MILLISECONDS);
+                try {
+                    executor.awaitTermination(500, TimeUnit.MILLISECONDS);
+                } catch (InterruptedException stopWaiting) {
+                    interrupted = true;
+                    cancel(context);
+                    executor.shutdownNow();
+                    NetworkService.cancelDownloads(context);
+                }
             }
-            LogService.debug("[MinecraftInstaller] Загрузка завершена: " + label);
-        } catch (InterruptedException e) {
-            LogService.error("[MinecraftInstaller] Прерывание при ожидании завершения потоков", e);
-            executor.shutdownNow();
-            cancel(context);
-            Thread.currentThread().interrupt();
+            if (!context.isCancelled()) LogService.debug("[MinecraftInstaller] Загрузка завершена: " + label);
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt();
         }
     }
 

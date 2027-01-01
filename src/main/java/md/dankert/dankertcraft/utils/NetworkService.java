@@ -21,6 +21,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.Locale;
 
 /** Central point for network downloads and file integrity checks. */
 public final class NetworkService {
@@ -82,6 +83,36 @@ public final class NetworkService {
     public static void downloadFile(String url, String destination, String expectedHash,
                                     String hashAlgorithm, ProgressListener listener,
                                     CancellationToken token, long maxBytes) throws IOException {
+        downloadFile(url, destination, expectedHash, hashAlgorithm, listener, token, maxBytes, null);
+    }
+
+    public static void downloadFileOnHost(String url, String destination, String expectedHash,
+                                          String hashAlgorithm, CancellationToken token,
+                                          String allowedHost) throws IOException {
+        downloadFileOnHost(url, destination, expectedHash, hashAlgorithm, null, token, allowedHost);
+    }
+
+    public static void downloadFileOnHost(String url, String destination, String expectedHash,
+                                          String hashAlgorithm, ProgressListener listener,
+                                          CancellationToken token, String allowedHost) throws IOException {
+        if (allowedHost == null || allowedHost.isBlank()) throw new IllegalArgumentException(LanguageStrings.get("loader.network.host.required"));
+        downloadFile(url, destination, expectedHash, hashAlgorithm, listener, token, -1, allowedHost);
+    }
+
+    private static void downloadFile(String url, String destination, String expectedHash,
+                                     String hashAlgorithm, ProgressListener listener,
+                                     CancellationToken token, long maxBytes, String allowedHost) throws IOException {
+        if (allowedHost != null) {
+            URL initial;
+            try { initial = new URL(url); }
+            catch (java.net.MalformedURLException invalid) {
+                throw new IOException(hostPolicyMessage(allowedHost), invalid);
+            }
+            if (!"https".equalsIgnoreCase(initial.getProtocol()) || !allowedHost.equalsIgnoreCase(initial.getHost())
+                    || initial.getUserInfo() != null || (initial.getPort() != -1 && initial.getPort() != 443)) {
+                throw new IOException(hostPolicyMessage(allowedHost));
+            }
+        }
         File target = new File(destination);
         File parent = target.getParentFile();
         if (parent != null) Files.createDirectories(parent.toPath());
@@ -92,15 +123,23 @@ public final class NetworkService {
         try {
             for (int attempt = 1; attempt <= 3; attempt++) {
                 if (Thread.currentThread().isInterrupted() || isCancelled(token)) {
-                    throw new CancelledIOException("Загрузка прервана");
+                    throw new CancelledIOException(LanguageStrings.get("loader.network.cancelled"));
                 }
                 try {
-                    downloadAttempt(url, destinationPath, partPath, expectedHash, hashAlgorithm, listener, token, maxBytes);
+                        downloadAttempt(url, destinationPath, partPath, expectedHash, hashAlgorithm, listener,
+                            token, maxBytes, allowedHost);
                     return;
                 } catch (IOException e) {
                     lastError = e;
                     Files.deleteIfExists(partPath);
-                    if (!isRetryable(e, token) || attempt == 3) throw e;
+                    if (!isRetryable(e, token) || attempt == 3) {
+                        if (e instanceof HashMismatchIOException && expectedHash != null && target.isFile()) {
+                            String existingHash = calculateHash(target, hashAlgorithm == null || hashAlgorithm.isBlank()
+                                    ? "SHA-1" : hashAlgorithm);
+                            if (!existingHash.equalsIgnoreCase(expectedHash.trim())) Files.deleteIfExists(destinationPath);
+                        }
+                        throw e;
+                    }
                     long delaySeconds = 1L << (attempt - 1);
                     LogService.warn("[NetworkService] Ошибка загрузки, повтор через "
                             + delaySeconds + " с: " + e.getMessage());
@@ -131,7 +170,7 @@ public final class NetworkService {
     private static void downloadAttempt(String originalUrl, Path destination, Path partPath,
                                         String expectedHash, String hashAlgorithm,
                                         ProgressListener listener, CancellationToken token,
-                                        long maxBytes) throws IOException {
+                                        long maxBytes, String allowedHost) throws IOException {
         HttpURLConnection connection = null;
         try {
             URL currentUrl = new URL(originalUrl);
@@ -153,23 +192,31 @@ public final class NetworkService {
                     connection.disconnect();
                     connection = null;
                     if (location == null || redirects++ >= 10) {
-                        throw new HttpStatusIOException("Слишком много редиректов или отсутствует Location", 0);
+                        throw new HttpStatusIOException(LanguageStrings.get("loader.network.redirects.exceeded"), 0);
                     }
                     URL nextUrl = new URL(currentUrl, location);
+                    if (allowedHost != null && (!"https".equalsIgnoreCase(nextUrl.getProtocol())
+                            || !allowedHost.equalsIgnoreCase(nextUrl.getHost())
+                            || nextUrl.getUserInfo() != null
+                            || (nextUrl.getPort() != -1 && nextUrl.getPort() != 443))) {
+                        throw new HttpStatusIOException(hostPolicyMessage(allowedHost), 0);
+                    }
                     if ("https".equalsIgnoreCase(currentUrl.getProtocol())
                             && !"https".equalsIgnoreCase(nextUrl.getProtocol())) {
-                        throw new HttpStatusIOException("Запрещён HTTPS-редирект на незащищённое соединение", 0);
+                        throw new HttpStatusIOException(LanguageStrings.get("loader.network.https.downgrade"), 0);
                     }
                     currentUrl = nextUrl;
                     continue;
                 }
                 if (responseCode != HttpURLConnection.HTTP_OK) {
-                    throw new HttpStatusIOException("Ошибка при скачивании: HTTP " + responseCode, responseCode);
+                        throw new HttpStatusIOException(String.format(Locale.ROOT,
+                            LanguageStrings.get("loader.network.http.status"), responseCode), responseCode);
                 }
 
                 long expectedSize = connection.getContentLengthLong();
                 if (maxBytes > 0 && expectedSize > maxBytes) {
-                    throw new HttpStatusIOException("Загружаемый файл превышает допустимый размер", 413);
+                    throw new HttpStatusIOException(String.format(Locale.ROOT,
+                        LanguageStrings.get("loader.network.size.exceeded"), maxBytes), 413);
                 }
                 long downloaded = 0;
                 try (InputStream input = connection.getInputStream(); OutputStream output = Files.newOutputStream(partPath)) {
@@ -177,7 +224,7 @@ public final class NetworkService {
                     int count;
                     while ((count = input.read(buffer)) != -1) {
                         if (Thread.currentThread().isInterrupted() || isCancelled(token)) {
-                            throw new CancelledIOException("Загрузка прервана");
+                            throw new CancelledIOException(LanguageStrings.get("loader.network.cancelled"));
                         }
                         if (maxBytes > 0 && downloaded + count > maxBytes) {
                             throw new HttpStatusIOException("Загружаемый файл превышает допустимый размер", 413);
@@ -189,16 +236,16 @@ public final class NetworkService {
                     }
                 }
                 if (expectedSize >= 0 && downloaded != expectedSize) {
-                    throw new IOException("Размер загруженного файла не совпадает: ожидалось "
-                            + expectedSize + ", получено " + downloaded);
+                        throw new IOException(String.format(Locale.ROOT,
+                            LanguageStrings.get("loader.network.size.mismatch"), expectedSize, downloaded));
                 }
                 if (expectedHash != null && !expectedHash.trim().isEmpty()) {
                     String algorithm = hashAlgorithm == null || hashAlgorithm.trim().isEmpty()
                             ? "SHA-1" : hashAlgorithm.trim();
                     String actual = calculateHash(partPath.toFile(), algorithm);
                     if (!actual.equalsIgnoreCase(expectedHash.trim())) {
-                        throw new HashMismatchIOException(algorithm + " файла не совпадает: ожидалось "
-                                + expectedHash + ", получено " + actual);
+                        throw new HashMismatchIOException(String.format(Locale.ROOT,
+                            LanguageStrings.get("loader.network.hash.mismatch"), algorithm, expectedHash, actual));
                     }
                 }
                 moveWithWindowsRetry(partPath, destination, token);
@@ -237,8 +284,7 @@ public final class NetworkService {
         if (error instanceof CancelledIOException
                 || isCancelled(token)
                 || Thread.currentThread().isInterrupted()
-                || error instanceof HashMismatchIOException
-                || (error.getMessage() != null && error.getMessage().contains("Загрузка прервана"))) return false;
+            || error instanceof HashMismatchIOException) return false;
         if (error instanceof HttpStatusIOException) {
             int code = ((HttpStatusIOException) error).statusCode;
             return code == 429 || code >= 500 && code <= 599;
@@ -288,7 +334,8 @@ public final class NetworkService {
                 byte[] buffer = new byte[8192];
                 int count;
                 while ((count = input.read(buffer)) != -1) {
-                    if (Thread.currentThread().isInterrupted() || isCancelled(token)) throw new CancelledIOException("Загрузка прервана");
+                    if (Thread.currentThread().isInterrupted() || isCancelled(token))
+                        throw new CancelledIOException(LanguageStrings.get("loader.network.cancelled"));
                     output.write(buffer, 0, count);
                 }
                 return output.toByteArray();
@@ -297,6 +344,67 @@ public final class NetworkService {
             unregister(connection, token);
             connection.disconnect();
         }
+    }
+
+    public static String downloadToStringOnHost(String url, CancellationToken token, String allowedHost) throws IOException {
+        return new String(downloadToBytesOnHost(url, token, allowedHost), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private static byte[] downloadToBytesOnHost(String url, CancellationToken token, String allowedHost) throws IOException {
+        if (allowedHost == null || allowedHost.isBlank()) {
+            throw new IllegalArgumentException(LanguageStrings.get("loader.network.host.required"));
+        }
+        URL current;
+        try { current = new URL(url); }
+        catch (java.net.MalformedURLException invalid) {
+            throw new IOException(hostPolicyMessage(allowedHost), invalid);
+        }
+        int redirects = 0;
+        while (true) {
+            if (!"https".equalsIgnoreCase(current.getProtocol()) || !allowedHost.equalsIgnoreCase(current.getHost())
+                    || current.getUserInfo() != null || (current.getPort() != -1 && current.getPort() != 443)) {
+                throw new IOException(hostPolicyMessage(allowedHost));
+            }
+            LogService.info("[NetworkService] Получаем данные: " + current);
+            HttpURLConnection connection = (HttpURLConnection) current.openConnection();
+            register(connection, token);
+            connection.setConnectTimeout(10000);
+            connection.setReadTimeout(10000);
+            connection.setInstanceFollowRedirects(false);
+            connection.setRequestProperty("User-Agent", "DanKertCraft/1.0");
+            try {
+                int status = connection.getResponseCode();
+                if (status == HttpURLConnection.HTTP_MOVED_PERM || status == HttpURLConnection.HTTP_MOVED_TEMP
+                        || status == HttpURLConnection.HTTP_SEE_OTHER || status == 307 || status == 308) {
+                    String location = connection.getHeaderField("Location");
+                    if (location == null || redirects++ >= 10) {
+                        throw new IOException(LanguageStrings.get("loader.network.redirects.exceeded"));
+                    }
+                    current = new URL(current, location);
+                    continue;
+                }
+                if (status != HttpURLConnection.HTTP_OK) throw new IOException(String.format(Locale.ROOT,
+                    LanguageStrings.get("loader.network.http.status"), status));
+                try (InputStream input = connection.getInputStream(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                    byte[] buffer = new byte[8192];
+                    int count;
+                    while ((count = input.read(buffer)) != -1) {
+                        if (Thread.currentThread().isInterrupted() || isCancelled(token)) {
+                            throw new CancelledIOException(LanguageStrings.get("loader.network.cancelled"));
+                        }
+                        output.write(buffer, 0, count);
+                    }
+                    return output.toByteArray();
+                }
+            } finally {
+                unregister(connection, token);
+                connection.disconnect();
+            }
+        }
+    }
+
+    private static String hostPolicyMessage(String host) {
+        return String.format(Locale.ROOT, LanguageStrings.get("loader.url.rejected"), host);
     }
 
     public static boolean downloadAndVerifyHash(String url, String destination, String expectedHash) throws IOException {

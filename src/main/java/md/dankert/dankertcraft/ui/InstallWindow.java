@@ -10,9 +10,13 @@ import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.*;
 import javafx.stage.Window;
-import md.dankert.dankertcraft.core.FabricManager;
-import md.dankert.dankertcraft.core.MinecraftInstaller;
-import md.dankert.dankertcraft.core.VersionData;
+import md.dankert.dankertcraft.core.LoaderManager;
+import md.dankert.dankertcraft.core.LoaderManagers;
+import md.dankert.dankertcraft.core.LoaderType;
+import md.dankert.dankertcraft.core.ForgeManager;
+import md.dankert.dankertcraft.core.ForgeVersions;
+import md.dankert.dankertcraft.core.NeoForgeManager;
+import md.dankert.dankertcraft.core.NeoForgeVersions;
 import md.dankert.dankertcraft.utils.LogService;
 import md.dankert.dankertcraft.utils.SystemContext;
 import md.dankert.dankertcraft.utils.LanguageStrings;
@@ -38,6 +42,12 @@ public class InstallWindow {
     private final LauncherUI launcherUI;
 
     private List<md.dankert.dankertcraft.cache.CacheManager.VersionEntry> allVersions = new ArrayList<>();
+    private List<String> neoForgeGameVersions = new ArrayList<>();
+    private List<String> forgeGameVersions = new ArrayList<>();
+    private boolean forgeVersionsLoading;
+    private boolean forgeVersionsFailed;
+    private boolean neoForgeVersionsLoading;
+    private boolean neoForgeVersionsFailed;
     private final ListView<md.dankert.dankertcraft.cache.CacheManager.VersionEntry> versionList = new ListView<>();
     private final ComboBox<String> javaVerBox = new ComboBox<>();
     private String currentCategory = "Vanilla";
@@ -146,6 +156,8 @@ public class InstallWindow {
         categoryBox.getChildren().addAll(
                 createCategoryBtn("Vanilla", group, true),
                 createCategoryBtn("Fabric", group, false),
+                createCategoryBtn("Forge", group, false),
+                createCategoryBtn("NeoForge", group, false),
                 createCategoryBtn("Alpha/Beta", group, false)
         );
 
@@ -224,7 +236,8 @@ public class InstallWindow {
             md.dankert.dankertcraft.cache.CacheManager.VersionEntry selectedEntry = versionList.getSelectionModel().getSelectedItem();
             String selectedVer = selectedEntry == null ? null : selectedEntry.id;
 
-            String folder = currentCategory.equals("Fabric") ? name + "-fabric" : name;
+            LoaderType loader = LoaderType.fromCategory(currentCategory);
+            String folder = loader.folderName(name);
             File instanceDir = new File(workDir, "instances/" + folder);
 
             boolean hasError = false;
@@ -272,6 +285,51 @@ public class InstallWindow {
             }
         }, "VersionLoader-Thread").start();
 
+        neoForgeVersionsLoading = true;
+        versionList.setPlaceholder(new Label(t("neoforge.versions.loading")));
+        new Thread(() -> {
+            try {
+                NeoForgeManager manager = new NeoForgeManager(workDir);
+                List<String> supported = NeoForgeVersions.supportedGameVersions(manager.getAvailableVersions());
+                Platform.runLater(() -> {
+                    neoForgeGameVersions = supported;
+                    neoForgeVersionsLoading = false;
+                    updateVersionList(searchField.getText());
+                    validate.run();
+                });
+            } catch (Exception error) {
+                LogService.warn("[InstallWindow] " + String.format(java.util.Locale.ROOT,
+                    t("neoforge.versions.load.failed.log"), error.getMessage()));
+                Platform.runLater(() -> {
+                    neoForgeVersionsLoading = false;
+                    neoForgeVersionsFailed = true;
+                    updateVersionList(searchField.getText());
+                });
+            }
+        }, "NeoForgeVersionLoader-Thread").start();
+
+        forgeVersionsLoading = true;
+        new Thread(() -> {
+            try {
+                ForgeManager manager = new ForgeManager(workDir);
+                List<String> supported = ForgeVersions.supportedGameVersions(manager.getAvailableVersions());
+                Platform.runLater(() -> {
+                    forgeGameVersions = supported;
+                    forgeVersionsLoading = false;
+                    updateVersionList(searchField.getText());
+                    validate.run();
+                });
+            } catch (Exception error) {
+                LogService.warn("[InstallWindow] " + String.format(java.util.Locale.ROOT,
+                    t("forge.versions.load.failed.log"), error.getMessage()));
+                Platform.runLater(() -> {
+                    forgeVersionsLoading = false;
+                    forgeVersionsFailed = true;
+                    updateVersionList(searchField.getText());
+                });
+            }
+        }, "ForgeVersionLoader-Thread").start();
+
         installBtn.setOnAction(e -> {
             md.dankert.dankertcraft.cache.CacheManager.VersionEntry selectedEntry = versionList.getSelectionModel().getSelectedItem();
             String ver = selectedEntry == null ? null : selectedEntry.id;
@@ -302,20 +360,36 @@ public class InstallWindow {
 
     private void updateVersionList(String query) {
         if (allVersions == null) return;
-        FabricManager fm = new FabricManager(workDir);
+        LoaderManager fabricManager = LoaderManagers.forType(LoaderType.FABRIC, workDir);
         List<md.dankert.dankertcraft.cache.CacheManager.VersionEntry> filtered = allVersions.stream().filter(entry -> {
             String id = entry.id == null ? "" : entry.id;
             boolean matchesQuery = id.toLowerCase().contains(query.toLowerCase());
             boolean isRelease = id.matches("\\d+\\.\\d+(\\.\\d+)?");
-
-            return switch (currentCategory) {
-                case "Vanilla" -> matchesQuery && isRelease;
-                case "Fabric" -> matchesQuery && isRelease && fm.isSupported(id);
-                case "Alpha/Beta" -> matchesQuery && (id.startsWith("a") || id.startsWith("b") || id.contains("infdev"));
+            if ("Alpha/Beta".equals(currentCategory)) {
+                return matchesQuery && (id.startsWith("a") || id.startsWith("b") || id.contains("infdev"));
+            }
+            return switch (LoaderType.fromCategory(currentCategory)) {
+                case VANILLA -> matchesQuery && isRelease;
+                case FABRIC -> matchesQuery && isRelease && fabricManager.isSupported(id);
+                case FORGE -> matchesQuery && !forgeVersionsLoading && !forgeVersionsFailed
+                    && forgeGameVersions.contains(id);
+                case NEOFORGE -> matchesQuery && !neoForgeVersionsLoading && !neoForgeVersionsFailed
+                        && neoForgeGameVersions.contains(id);
                 default -> matchesQuery;
             };
         }).collect(Collectors.toList());
-        Platform.runLater(() -> versionList.getItems().setAll(filtered));
+        Platform.runLater(() -> {
+            versionList.getItems().setAll(filtered);
+            if (LoaderType.fromCategory(currentCategory) == LoaderType.NEOFORGE) {
+                if (neoForgeVersionsLoading) versionList.setPlaceholder(new Label(t("neoforge.versions.loading")));
+                else if (neoForgeVersionsFailed) versionList.setPlaceholder(new Label(t("neoforge.versions.error")));
+                else versionList.setPlaceholder(new Label(t("label.not.found")));
+            } else if (LoaderType.fromCategory(currentCategory) == LoaderType.FORGE) {
+                if (forgeVersionsLoading) versionList.setPlaceholder(new Label(t("forge.versions.loading")));
+                else if (forgeVersionsFailed) versionList.setPlaceholder(new Label(t("forge.versions.error")));
+                else versionList.setPlaceholder(new Label(t("label.not.found")));
+            }
+        });
     }
 
     private static String formatReleaseDate(String releaseTime) {
@@ -343,7 +417,8 @@ public class InstallWindow {
     private void startInstallation(String ver, String name, String nick, String ram, String java,
                                    String installCategory, String installIcon) {
         try {
-            String folderName = installCategory.equals("Fabric") ? name + "-fabric" : name;
+            LoaderType loader = LoaderType.fromCategory(installCategory);
+            String folderName = loader.folderName(name);
             File instanceDir = new File(workDir, "instances/" + folderName);
             instanceDir.mkdirs();
 
@@ -366,7 +441,7 @@ public class InstallWindow {
                 } catch (Exception ignored) { }
             }
             initialJson.addProperty("version", ver);
-            initialJson.addProperty("type", installCategory);
+            initialJson.addProperty("type", loader == LoaderType.VANILLA ? installCategory : loader.displayName());
             initialJson.addProperty("javaPath", java == null || java.isEmpty() ? "Auto" : java);
             initialJson.addProperty("ram", ram);
             initialJson.addProperty("username", nick);
@@ -383,28 +458,33 @@ public class InstallWindow {
 
             DownloadTask task = new DownloadTask("dummy", new File(workDir, "temp")) {
                 @Override protected Void call() throws Exception {
-                    md.dankert.dankertcraft.core.MinecraftInstaller.InstallType type = installCategory.equals("Fabric") ? md.dankert.dankertcraft.core.MinecraftInstaller.InstallType.FABRIC : md.dankert.dankertcraft.core.MinecraftInstaller.InstallType.VANILLA;
+                        md.dankert.dankertcraft.core.MinecraftInstaller.InstallType type = switch (loader) {
+                            case FABRIC -> md.dankert.dankertcraft.core.MinecraftInstaller.InstallType.FABRIC;
+                            case FORGE -> md.dankert.dankertcraft.core.MinecraftInstaller.InstallType.FORGE;
+                            case NEOFORGE -> md.dankert.dankertcraft.core.MinecraftInstaller.InstallType.NEOFORGE;
+                            default -> md.dankert.dankertcraft.core.MinecraftInstaller.InstallType.VANILLA;
+                        };
 
                     // Установка версии и Java выполняется внутри installer.install()
                     String selectedJava = java == null || java.isEmpty() ? "Auto" : java;
                     try {
-                        VersionData data = installer.install(ver, type, selectedJava, this, folderName, installContext);
+                        installer.install(ver, type, selectedJava, this, folderName, installContext);
 
                         // Сохраняем настройки сборки после успешной установки
                         String finalJavaValue = java == null || java.isEmpty() ? "Auto" : java;
                         JsonObject finalJson = new JsonObject();
                         finalJson.addProperty("version", ver);
-                        finalJson.addProperty("type", installCategory);
+                        finalJson.addProperty("type", loader == LoaderType.VANILLA ? installCategory : loader.displayName());
                         finalJson.addProperty("javaPath", finalJavaValue);
                         if (effectiveRam != null) finalJson.addProperty("ram", effectiveRam);
                         if (effectiveNick != null) finalJson.addProperty("username", effectiveNick.trim());
                         if (installIcon != null && !installIcon.isEmpty()) finalJson.addProperty("icon", installIcon);
                         File instanceConfigFile = new File(instanceDir, "instance.json");
-                        if (type == md.dankert.dankertcraft.core.MinecraftInstaller.InstallType.FABRIC
-                                && instanceConfigFile.isFile()) {
+                        if (instanceConfigFile.isFile()) {
                             JsonObject existingConfig = new Gson().fromJson(Files.readString(instanceConfigFile.toPath(), StandardCharsets.UTF_8), JsonObject.class);
-                            if (existingConfig != null && existingConfig.has("fabricLoader")) {
-                                finalJson.add("fabricLoader", existingConfig.get("fabricLoader"));
+                            String loaderVersion = md.dankert.dankertcraft.utils.InstanceConfigHelper.getLoaderVersion(existingConfig, loader);
+                            if (loaderVersion != null) {
+                                md.dankert.dankertcraft.utils.InstanceConfigHelper.setLoaderVersion(finalJson, loader, loaderVersion);
                             }
                         }
                         finalJson.addProperty("downloaded", true);

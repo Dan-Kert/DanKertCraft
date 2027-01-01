@@ -1,8 +1,6 @@
 package md.dankert.dankertcraft.core;
 
 import com.google.gson.Gson;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import md.dankert.dankertcraft.config.ConfigManager;
 import md.dankert.dankertcraft.utils.LogService;
@@ -114,8 +112,8 @@ public class GameLauncher {
     }
 
     private VersionData tryReadFastLaunchData(JsonObject config, String mcVersion, String instanceName,
-                                             boolean isFabric, MinecraftInstaller installer,
-                                             FabricManager fabricManager) throws IOException {
+                                             boolean hasLoader, MinecraftInstaller installer,
+                                             LoaderManager loaderManager) throws IOException {
         if (!config.has("downloaded") || !config.get("downloaded").isJsonPrimitive()
             || !config.getAsJsonPrimitive("downloaded").isBoolean()
                 || !config.get("downloaded").getAsBoolean()) {
@@ -138,14 +136,10 @@ public class GameLauncher {
             if (!index.isFile()) return null;
         }
 
-        if (isFabric) {
-            String loaderVersion = fabricManager.resolveLoaderVersion(mcVersion, instanceName);
-            File profileJson = fabricManager.findCachedProfile(mcVersion, loaderVersion);
-            if (!profileJson.isFile()) return null;
-            try (java.io.Reader reader = new java.io.FileReader(profileJson)) {
-                VersionData fabricData = gson.fromJson(reader, VersionData.class);
-                if (fabricData == null || !areLibrariesAvailable(fabricData, installer)) return null;
-            }
+        if (hasLoader) {
+            String loaderVersion = loaderManager.resolveLoaderVersion(mcVersion, instanceName);
+            VersionData loaderData = loaderManager.loadCachedProfile(mcVersion, loaderVersion);
+            if (loaderData == null || !areLibrariesAvailable(loaderData, installer)) return null;
         }
         return data;
     }
@@ -345,8 +339,12 @@ public class GameLauncher {
         }
 
         MinecraftInstaller installer = MinecraftInstaller.getInstance(workDir);
-        FabricManager fabric = new FabricManager(workDir);
-        boolean isFabric = instanceName.contains("-fabric");
+        LoaderType loader = LoaderType.fromConfig(instanceJson, instanceName);
+        boolean hasLoader = loader != LoaderType.VANILLA;
+        LoaderManager loaderManager = LoaderManagers.forType(loader, workDir);
+        if (hasLoader && loaderManager == null) {
+            throw new Exception(loader.displayName() + " пока не поддерживается для запуска");
+        }
 
         boolean useSystemJava = javaVersion != null && javaVersion.equalsIgnoreCase("System");
         boolean automaticJava = javaVersion == null || javaVersion.trim().isEmpty()
@@ -372,21 +370,18 @@ public class GameLauncher {
         if (listener != null) listener.onProgress("Проверка файлов игры", 0, 100, 0);
         if (instanceJson != null) {
             try {
-                vanillaData = tryReadFastLaunchData(instanceJson, mcVersion, instanceName, isFabric, installer, fabric);
+                vanillaData = tryReadFastLaunchData(instanceJson, mcVersion, instanceName, hasLoader, installer, loaderManager);
                 if (vanillaData != null) {
                     fastLaunch = true;
                 }
             } catch (Exception e) {
                 LogService.warn("[GameLauncher] Быстрый запуск недоступен: " + e.getMessage());
             }
-            if (fastLaunch && automaticJava) {
-                selectedJavaVersion = installer.getRequiredJavaVersion(mcVersion, vanillaData);
-            }
             if (fastLaunch && !automaticJava && !useSystemJava) {
-                checkExplicitJavaSelection(mcVersion, vanillaData, selectedJavaVersion);
+                checkExplicitJavaSelection(mcVersion, vanillaData, loader, selectedJavaVersion);
             }
-            if (automaticJava) {
-                selectedJavaVersion = installer.getRequiredJavaVersion(mcVersion, vanillaData);
+            if (fastLaunch && automaticJava) {
+                selectedJavaVersion = requiredJavaVersion(mcVersion, vanillaData, loader, installer);
                 LogService.info("[GameLauncher] Требуется Java " + selectedJavaVersion
                         + " по проверенному JSON Minecraft " + mcVersion);
             }
@@ -403,11 +398,13 @@ public class GameLauncher {
 
         if (fastLaunch) {
             LogService.info("[GameLauncher] Быстрый запуск: локальные файлы сборки используются без сетевой проверки");
-            if (isFabric) {
-                String loaderVersion = fabric.resolveLoaderVersion(mcVersion, instanceName);
-                launchData = fabric.loadCachedProfile(mcVersion, loaderVersion);
-                if (launchData == null) throw new Exception("Сохранённый Fabric profile недоступен для loader " + loaderVersion);
-                LogService.info("[Fabric] Быстрый запуск с Loader " + loaderVersion);
+            if (hasLoader) {
+                String loaderVersion = loaderManager.resolveLoaderVersion(mcVersion, instanceName);
+                launchData = loaderManager.loadCachedProfile(mcVersion, loaderVersion);
+                if (launchData == null) throw new Exception("Сохранённый " + loader.displayName() + " profile недоступен для loader " + loaderVersion);
+                LogService.info(loader == LoaderType.FABRIC
+                    ? "[Fabric] Быстрый запуск с Loader " + loaderVersion
+                    : "[" + loader.displayName() + "] Быстрый запуск с Loader " + loaderVersion);
             }
         } else {
             if (javaMissingForFastLaunch) {
@@ -448,8 +445,10 @@ public class GameLauncher {
             }
         }
 
-        if (!automaticJava && !useSystemJava) {
-            checkExplicitJavaSelection(mcVersion, vanillaData, selectedJavaVersion);
+        if (automaticJava) {
+            selectedJavaVersion = requiredJavaVersion(mcVersion, vanillaData, loader, installer);
+        } else if (!useSystemJava) {
+            checkExplicitJavaSelection(mcVersion, vanillaData, loader, selectedJavaVersion);
         }
 
         if (!useSystemJava && selectedJavaVersion <= 0) {
@@ -464,7 +463,7 @@ public class GameLauncher {
             launchJavaMajor = detectJavaMajorVersion(javaExec);
             int requiredJavaVersion = 0;
             try {
-                requiredJavaVersion = installer.getRequiredJavaVersion(mcVersion, vanillaData);
+                requiredJavaVersion = requiredJavaVersion(mcVersion, vanillaData, loader, installer);
             } catch (Exception versionCheckError) {
                 LogService.warn("[GameLauncher] Не удалось определить требуемую Java для проверки System; "
                         + "запуск продолжится без проверки: " + versionCheckError.getMessage());
@@ -511,25 +510,25 @@ public class GameLauncher {
 
         boolean isModern = isModernVersion(mcVersion);
 
-        if (!isModern && !isFabric) {
+        if (!isModern && !hasLoader) {
             fullClasspath.add(clientJar.getAbsolutePath());
             fullClasspath.addAll(installer.getLibrariesPaths(vanillaData));
         } else {
             fullClasspath.addAll(installer.getClasspath(vanillaData, mcVersion));
         }
 
-        if (isFabric) {
+        if (hasLoader) {
             if (fastLaunch) {
                 if (launchData == null) {
-                    throw new Exception("Fabric-профиль отсутствует для быстрого запуска");
+                    throw new Exception(loader.displayName() + "-профиль отсутствует для быстрого запуска");
                 }
             } else {
-                if (listener != null) listener.onProgress("Загрузка Fabric", 50, 100, 0);
-                String pinnedLoader = instanceJson != null && instanceJson.has("fabricLoader")
-                        ? instanceJson.get("fabricLoader").getAsString() : null;
-                launchData = fabric.prepare(mcVersion, pinnedLoader, instanceName, installContext);
+                if (listener != null) listener.onProgress(loader == LoaderType.FABRIC
+                    ? "Загрузка Fabric" : "Загрузка " + loader.displayName(), 50, 100, 0);
+                String pinnedLoader = InstanceConfigHelper.getLoaderVersion(instanceJson, loader);
+                launchData = loaderManager.prepare(mcVersion, pinnedLoader, instanceName, installContext);
             }
-            fullClasspath = mergeFabricClasspath(fullClasspath, installer.getLibrariesPaths(launchData));
+            fullClasspath = mergeLoaderClasspath(fullClasspath, installer.getLibrariesPaths(launchData));
         } else {
             launchData = vanillaData;
         }
@@ -540,8 +539,9 @@ public class GameLauncher {
             if (listener != null) listener.onProgress("Ошибка запуска: " + classpathError, 0, 100, 0);
             throw new Exception(classpathError);
         }
-        if (isFabric) {
-            LogService.info("[GameLauncher] Fabric classpath после разрешения конфликтов: "
+        if (hasLoader) {
+            LogService.info("[GameLauncher] " + (loader == LoaderType.FABRIC ? "Fabric" : loader.displayName())
+                    + " classpath после разрешения конфликтов: "
                     + fullClasspath.size() + " элементов");
         }
 
@@ -549,12 +549,12 @@ public class GameLauncher {
         if (listener != null) listener.onProgress("Распаковка нативов", 90, 100, 0);
         File nativesDir = new File(instanceDir, "natives");
         installer.extractNatives(vanillaData, nativesDir);
-        if (isFabric && launchData != null && launchData != vanillaData) {
+        if (hasLoader && launchData != null && launchData != vanillaData) {
             installer.extractNatives(launchData, nativesDir);
         }
         fixNativesPermissions(nativesDir);
 
-        String mainClass = determineMainClass(mcVersion, launchData, vanillaData, isFabric);
+        String mainClass = determineMainClass(mcVersion, launchData, vanillaData, hasLoader);
 
         if (vanillaData != null && vanillaData.assetIndex != null) {
             try {
@@ -599,11 +599,11 @@ public class GameLauncher {
 
         List<VersionData> launchProfiles = new ArrayList<>();
         launchProfiles.add(vanillaData);
-        if (isFabric && launchData != null && launchData != vanillaData) launchProfiles.add(launchData);
+        if (hasLoader && launchData != null && launchData != vanillaData) launchProfiles.add(launchData);
         List<String> profileJvmArguments = collectProfileArguments(launchProfiles, true, placeholders);
         List<String> gameArguments = collectProfileArguments(launchProfiles, false, placeholders);
         boolean hasProfileArguments = hasProfileArguments(launchProfiles);
-        if (!hasProfileArguments && (isModern || isFabric)) {
+        if (!hasProfileArguments && (isModern || hasLoader)) {
             gameArguments = createFallbackGameArguments(username, mcVersion, gameDirPath, assetsDirPath, assetId, offlineUuid);
         }
         gameArguments = removeEmptyGameOptionPairs(gameArguments);
@@ -969,64 +969,20 @@ public class GameLauncher {
         }
 
 
-    private String determineMainClass(String version, VersionData data, VersionData vanillaData, boolean isFabric) {
-            if (isFabric && data != null && data.mainClass != null && !data.mainClass.isEmpty()) return data.mainClass;
-            if (vanillaData != null && vanillaData.mainClass != null && !vanillaData.mainClass.isEmpty()) return vanillaData.mainClass;
-            if (data != null && data.mainClass != null && !data.mainClass.isEmpty()) return data.mainClass;
-            if (isModernVersion(version)) return "net.minecraft.client.main.Main";
-            return "net.minecraft.client.Minecraft";
+    private String determineMainClass(String version, VersionData data, VersionData vanillaData, boolean hasLoader) {
+        if (hasLoader && data != null && data.mainClass != null && !data.mainClass.isEmpty()) return data.mainClass;
+        if (vanillaData != null && vanillaData.mainClass != null && !vanillaData.mainClass.isEmpty()) return vanillaData.mainClass;
+        if (data != null && data.mainClass != null && !data.mainClass.isEmpty()) return data.mainClass;
+        if (isModernVersion(version)) return "net.minecraft.client.main.Main";
+        return "net.minecraft.client.Minecraft";
         }
 
-    private List<String> mergeFabricClasspath(List<String> vanillaClasspath, List<String> fabricLibraries) {
-        List<String> merged = new ArrayList<>();
-        Map<String, Integer> keyIndexes = new java.util.LinkedHashMap<>();
-        for (String path : vanillaClasspath) {
-            String key = libraryKey(path);
-            if (key != null && keyIndexes.containsKey(key)) continue;
-            if (key != null) keyIndexes.put(key, merged.size());
-            merged.add(path);
-        }
-
-        for (String fabricPath : fabricLibraries) {
-            String key = libraryKey(fabricPath);
-            if (key == null) {
-                merged.add(fabricPath);
-                continue;
-            }
-            Integer existingIndex = keyIndexes.get(key);
-            if (existingIndex != null) {
-                merged.set(existingIndex, fabricPath);
-            } else {
-                keyIndexes.put(key, merged.size());
-                merged.add(fabricPath);
-            }
-        }
-        return merged;
+    static List<String> mergeLoaderClasspath(List<String> vanillaClasspath, List<String> loaderLibraries) {
+        return ProfileArguments.mergeLoaderClasspath(vanillaClasspath, loaderLibraries);
     }
 
-    private String libraryKey(String absolutePath) {
-        if (absolutePath == null) return null;
-        String normalized = absolutePath.replace('\\', '/');
-        int libraryMarker = normalized.lastIndexOf("/libraries/");
-        if (libraryMarker < 0) return null; // Keep client jar in its original position.
-        String relative = normalized.substring(libraryMarker + "/libraries/".length());
-        String[] parts = relative.split("/");
-        if (parts.length < 4) return null;
-        String filename = parts[parts.length - 1];
-        String artifact = parts[parts.length - 3];
-        String version = parts[parts.length - 2];
-        String baseName = artifact + "-" + version;
-        String prefix = baseName + "-";
-        if (!filename.startsWith(baseName) || !filename.endsWith(".jar")) return null;
-        String classifier = filename.equals(baseName + ".jar") ? "" :
-                (filename.startsWith(prefix) ? filename.substring(prefix.length(), filename.length() - 4) : null);
-        if (classifier == null) return null;
-        StringBuilder group = new StringBuilder();
-        for (int i = 0; i < parts.length - 3; i++) {
-            if (group.length() > 0) group.append('.');
-            group.append(parts[i]);
-        }
-        return group + ":" + artifact + (classifier.isEmpty() ? "" : ":" + classifier);
+    static String libraryKey(String absolutePath) {
+        return ProfileArguments.libraryKey(absolutePath);
     }
 
         private boolean isModernVersion(String version) {
@@ -1095,6 +1051,7 @@ public class GameLauncher {
             values.put("auth_session", "token:offline:" + offlineUuid);
             values.put("user_type", "mojang");
             values.put("user_properties", "{}");
+            // NeoForge profiles use this placeholder in ignoreList; retain the Minecraft version name.
             values.put("version_name", mcVersion);
             values.put("version_type", versionType);
             values.put("game_directory", gameDir);
@@ -1125,126 +1082,11 @@ public class GameLauncher {
 
         private List<String> collectProfileArguments(List<VersionData> profiles, boolean jvm,
                                                      Map<String, String> placeholders) {
-            List<String> collected = new ArrayList<>();
-            for (VersionData profile : profiles) {
-                if (profile == null) continue;
-                if (profile.arguments != null) {
-                    List<Object> source = jvm ? profile.arguments.jvm : profile.arguments.game;
-                    if (source != null) {
-                        for (Object value : source) {
-                            appendArgumentValue(collected, value, placeholders);
-                        }
-                    }
-                } else if (!jvm && profile.minecraftArguments != null && !profile.minecraftArguments.trim().isEmpty()) {
-                    for (String argument : profile.minecraftArguments.trim().split("\\s+")) {
-                        addResolvedArgument(collected, argument, placeholders);
-                    }
-                }
-            }
-            return collected;
-        }
-
-        private void appendArgumentValue(List<String> result, Object rawValue, Map<String, String> placeholders) {
-            JsonElement value = gson.toJsonTree(rawValue);
-            if (value == null || value.isJsonNull()) return;
-            if (value.isJsonPrimitive()) {
-                addResolvedArgument(result, value.getAsString(), placeholders);
-                return;
-            }
-            if (!value.isJsonObject()) return;
-            JsonObject conditional = value.getAsJsonObject();
-            if (!matchesArgumentRules(conditional.getAsJsonArray("rules"))) return;
-            JsonElement conditionalValue = conditional.get("value");
-            if (conditionalValue == null || conditionalValue.isJsonNull()) return;
-            if (conditionalValue.isJsonArray()) {
-                JsonArray values = conditionalValue.getAsJsonArray();
-                for (JsonElement element : values) {
-                    if (element.isJsonPrimitive()) addResolvedArgument(result, element.getAsString(), placeholders);
-                }
-            } else if (conditionalValue.isJsonPrimitive()) {
-                addResolvedArgument(result, conditionalValue.getAsString(), placeholders);
-            }
-        }
-
-        private boolean matchesArgumentRules(JsonArray rules) {
-            if (rules == null) return true;
-            boolean allowed = false;
-            for (JsonElement element : rules) {
-                if (!element.isJsonObject()) continue;
-                JsonObject rule = element.getAsJsonObject();
-                if (!matchesArgumentRule(rule)) continue;
-                allowed = "allow".equalsIgnoreCase(getJsonString(rule, "action", "disallow"));
-            }
-            return allowed;
-        }
-
-        private boolean matchesArgumentRule(JsonObject rule) {
-            JsonElement osElement = rule.get("os");
-            if (osElement != null && osElement.isJsonObject()) {
-                JsonObject os = osElement.getAsJsonObject();
-                String expectedName = getJsonString(os, "name", null);
-                if (expectedName != null && !expectedName.equalsIgnoreCase(getCurrentOsFamily())) return false;
-                String expectedArch = getJsonString(os, "arch", null);
-                if (expectedArch != null && !matchesArchitecture(expectedArch)) return false;
-            }
-            JsonElement featuresElement = rule.get("features");
-            if (featuresElement != null && featuresElement.isJsonObject()) {
-                for (Map.Entry<String, JsonElement> feature : featuresElement.getAsJsonObject().entrySet()) {
-                    // Все поддерживаемые launcher features из профилей по умолчанию равны false.
-                    if (feature.getValue().isJsonPrimitive() && feature.getValue().getAsBoolean()) return false;
-                }
-            }
-            return true;
-        }
-
-        private boolean matchesArchitecture(String expression) {
-            String arch = System.getProperty("os.arch", "");
-            String normalized = arch.toLowerCase();
-            try {
-                return Pattern.matches(expression, arch)
-                        || Pattern.matches(expression, normalized)
-                        || (normalized.equals("amd64") && Pattern.matches(expression, "x86_64"))
-                    || (normalized.equals("x86_64") && Pattern.matches(expression, "amd64"))
-                    || ((normalized.equals("arm64") || normalized.equals("aarch64"))
-                    && (Pattern.matches(expression, "arm64") || Pattern.matches(expression, "aarch64")));
-            } catch (RuntimeException ignored) {
-                return expression.equalsIgnoreCase(arch);
-            }
-        }
-
-        private String getJsonString(JsonObject object, String key, String defaultValue) {
-            JsonElement value = object.get(key);
-            return value != null && value.isJsonPrimitive() ? value.getAsString() : defaultValue;
-        }
-
-        private void addResolvedArgument(List<String> result, String argument, Map<String, String> placeholders) {
-            Matcher matcher = Pattern.compile("\\$\\{([^}]+)}").matcher(argument);
-            StringBuffer resolved = new StringBuffer();
-            while (matcher.find()) {
-                String replacement = placeholders.getOrDefault(matcher.group(1), "");
-                matcher.appendReplacement(resolved, Matcher.quoteReplacement(replacement));
-            }
-            matcher.appendTail(resolved);
-            result.add(resolved.toString());
+            return ProfileArguments.collect(profiles, jvm, placeholders);
         }
 
         private List<String> normalizeJvmArguments(List<String> profileArguments) {
-            List<String> normalized = new ArrayList<>();
-            for (int i = 0; i < profileArguments.size(); i++) {
-                String argument = profileArguments.get(i);
-                if ("-cp".equals(argument) || "-classpath".equals(argument)) {
-                    if (i + 1 < profileArguments.size()) i++;
-                    continue;
-                }
-                if (argument.startsWith("-Djava.library.path=")) continue;
-                normalized.add(argument);
-            }
-            // Arguments may contain unresolved variables only if supplied by an unexpected structure;
-            // fail closed by removing any remaining placeholder markers before ProcessBuilder.
-            for (int i = 0; i < normalized.size(); i++) {
-                normalized.set(i, normalized.get(i).replaceAll("\\$\\{[^}]*}", ""));
-            }
-            return normalized;
+            return ProfileArguments.normalizeJvmArguments(profileArguments);
         }
 
         private List<String> createFallbackGameArguments(String username, String mcVersion, String gameDir,
@@ -1323,14 +1165,23 @@ public class GameLauncher {
             return filtered;
         }
 
-        private void checkExplicitJavaSelection(String mcVersion, VersionData versionData,
+        private int requiredJavaVersion(String mcVersion, VersionData versionData, LoaderType loader,
+                                        MinecraftInstaller installer) {
+            if (loader == LoaderType.FORGE
+                    && (mcVersion.matches("^1\\.(13|14|15|16|17)(\\.[0-9]+)?$"))) {
+                return new JavaService(workDir).determineRequiredJavaVersionForLoader(mcVersion, loader);
+            }
+            return installer.getRequiredJavaVersion(mcVersion, versionData);
+        }
+
+        private void checkExplicitJavaSelection(String mcVersion, VersionData versionData, LoaderType loader,
                                                 int selectedJavaVersion) throws Exception {
             if (selectedJavaVersion <= 0) return;
 
             int requiredJavaVersion = 0;
             try {
-                requiredJavaVersion = MinecraftInstaller.getInstance(workDir)
-                        .getRequiredJavaVersion(mcVersion, versionData);
+                requiredJavaVersion = requiredJavaVersion(mcVersion, versionData, loader,
+                    MinecraftInstaller.getInstance(workDir));
             } catch (Exception versionCheckError) {
                 LogService.warn("[GameLauncher] Не удалось определить требуемую Java для явно выбранной Java; "
                         + "запуск продолжится без проверки: " + versionCheckError.getMessage());

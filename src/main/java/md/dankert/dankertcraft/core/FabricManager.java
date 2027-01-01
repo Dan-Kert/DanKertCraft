@@ -9,12 +9,17 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 
-public class FabricManager {
+public class FabricManager implements LoaderManager {
     private final String workDir;
     private final Gson gson = new Gson();
 
     public FabricManager(String workDir) {
         this.workDir = workDir;
+    }
+
+    @Override
+    public LoaderType type() {
+        return LoaderType.FABRIC;
     }
 
     public File getCachedProfilePath(String mcVersion) {
@@ -56,6 +61,7 @@ public class FabricManager {
      * Проверяет поддержку Fabric (версии >= 1.14).
      * Fabric официально не поддерживает старые версии вроде 1.12.2 без сторонних патчей.
      */
+    @Override
     public boolean isSupported(String mcVersion) {
         try {
             String clean = mcVersion.split("-")[0].replaceAll("[^0-9.]", "");
@@ -82,6 +88,7 @@ public class FabricManager {
                 MinecraftInstaller.getInstance(workDir).newContext(null));
     }
 
+    @Override
     public VersionData prepare(String mcVersion, String requestedLoaderVersion, String instanceName,
                                InstallContext context) throws IOException {
         if (!isSupported(mcVersion)) {
@@ -152,6 +159,7 @@ public class FabricManager {
         return fabricData;
     }
 
+    @Override
     public VersionData loadCachedProfile(String mcVersion, String loaderVersion) throws IOException {
         File profile = findCachedProfile(mcVersion, loaderVersion);
         if (!profile.isFile()) return null;
@@ -160,6 +168,7 @@ public class FabricManager {
         }
     }
 
+    @Override
     public String resolveLoaderVersion(String mcVersion, String instanceName) {
         String saved = readSavedLoaderVersion(instanceName);
         if (saved != null && !saved.isEmpty()) return saved;
@@ -204,8 +213,7 @@ public class FabricManager {
         if (!configFile.isFile()) return null;
         try {
             JsonObject config = com.google.gson.JsonParser.parseString(Files.readString(configFile.toPath())).getAsJsonObject();
-            return config.has("fabricLoader") && !config.get("fabricLoader").isJsonNull()
-                    ? config.get("fabricLoader").getAsString() : null;
+                return md.dankert.dankertcraft.utils.InstanceConfigHelper.getLoaderVersion(config, LoaderType.FABRIC);
         } catch (Exception error) {
             LogService.warn("[Fabric] Не удалось прочитать fabricLoader из instance.json: " + error.getMessage());
             return null;
@@ -219,7 +227,7 @@ public class FabricManager {
         if (!configFile.isFile()) return;
         try {
             JsonObject config = com.google.gson.JsonParser.parseString(Files.readString(configFile.toPath())).getAsJsonObject();
-            config.addProperty("fabricLoader", loaderVersion);
+            md.dankert.dankertcraft.utils.InstanceConfigHelper.setLoaderVersion(config, LoaderType.FABRIC, loaderVersion);
             Files.writeString(configFile.toPath(), new Gson().toJson(config));
         } catch (Exception error) {
             LogService.warn("[Fabric] Не удалось сохранить fabricLoader в instance.json: " + error.getMessage());
