@@ -44,6 +44,7 @@ public class MinecraftInstaller {
     private final String workDir;
     private final Gson gson = new Gson();
     private final String osFamily;
+    private final AtomicBoolean consoleProgressOpen = new AtomicBoolean();
 
     // Manifest URLs
     private static final String MANIFEST_URL = "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json";
@@ -443,6 +444,7 @@ public class MinecraftInstaller {
         }
 
         waitForFinish(executor, LanguageStrings.get("progress.waiting.libs"), context);
+        finishConsoleProgress();
         long seconds = (System.currentTimeMillis() - startedAt) / 1000;
         int completed = currentFile[0];
         LogService.info("[MinecraftInstaller] Итог загрузки библиотек: ок=" + completed
@@ -682,6 +684,7 @@ public class MinecraftInstaller {
         }
 
         waitForFinish(executor, LanguageStrings.get("progress.waiting.assets"), context);
+        finishConsoleProgress();
         long seconds = (System.currentTimeMillis() - startedAt) / 1000;
         LogService.info("[MinecraftInstaller] Итог загрузки ассетов: ок=" + currentAsset[0]
                 + ", ошибок=" + errors.get() + ", " + seconds + " с");
@@ -1047,9 +1050,14 @@ public class MinecraftInstaller {
         int filled = total > 0 ? (int) ((long) width * current / total) : width;
         StringBuilder bar = new StringBuilder(width);
         for (int i = 0; i < width; i++) bar.append(i < filled ? '#' : '-');
+        consoleProgressOpen.set(true);
         System.out.print("\r" + stage + " " + current + "/" + total + " [" + bar + "] " + elapsed + " с");
-        if (total > 0 && current >= total) System.out.println();
+        if (total > 0 && current >= total) finishConsoleProgress();
         System.out.flush();
+    }
+
+    private void finishConsoleProgress() {
+        if (consoleProgressOpen.compareAndSet(true, false)) System.out.println();
     }
 
     private boolean isNetworkFailure(Throwable error) {

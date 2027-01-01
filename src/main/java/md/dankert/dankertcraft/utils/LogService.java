@@ -91,12 +91,9 @@ public class LogService {
         if (level.ordinal() < minimumLevel.ordinal()) return;
         LocalDateTime now = LocalDateTime.now();
         String line = format(level, now, msg);
-        PrintWriter console = level == Level.ERROR
-                ? new PrintWriter(System.err, true)
-                : new PrintWriter(System.out, true);
-        console.println(line);
         String stackText = t == null ? "" : getStackTraceText(t);
-        if (!stackText.isEmpty()) console.println(format(level, now, stackText));
+        String text = stackText.isEmpty() ? line : line + "\n" + format(level, now, stackText);
+        if (level == Level.ERROR) System.err.println(text); else System.out.println(text);
         if (logToFile && fileWriter != null) {
             QUEUE.offer(new LogEntry(level, line));
             if (!stackText.isEmpty()) QUEUE.offer(new LogEntry(level, format(level, now, stackText)));
